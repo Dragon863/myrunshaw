@@ -11,7 +11,6 @@ import 'package:runshaw/utils/api.dart';
 import 'package:runshaw/utils/config.dart';
 import 'package:runshaw/utils/logging.dart';
 import 'package:runshaw/utils/theme/theme_provider.dart';
-import 'package:runshaw/utils/vendor/spinner/loading_indicator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:runshaw/utils/notifications/notification_service.dart';
 
@@ -61,10 +60,10 @@ class _SplashPageState extends State<SplashPage> {
     final prefs = await SharedPreferences.getInstance();
     final optOut = prefs.getBool("analytics_opt_out");
     if (optOut == true) {
-      await Posthog().disable();
+      await Posthog().optOut();
       debugLog("Analytics explicitly disabled from prefs");
     } else if (optOut == false) {
-      await Posthog().enable();
+      await Posthog().optIn();
     }
 
     // This is generally too verbose even for debug mode. Uncomment if needed.
@@ -216,7 +215,7 @@ class _SplashPageState extends State<SplashPage> {
             SizedBox.square(
               dimension: 56,
               child: LoadingIndicator(
-                activeIndicatorColor: context.read<ThemeProvider>().isLightMode
+                color: context.read<ThemeProvider>().isLightMode
                     ? Colors.white
                     : null,
               ),

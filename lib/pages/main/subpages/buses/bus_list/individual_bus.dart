@@ -7,7 +7,6 @@ import 'package:runshaw/pages/main/subpages/buses/helpers.dart';
 import 'package:runshaw/utils/api.dart';
 import 'package:runshaw/utils/models/api_responses.dart';
 import 'package:runshaw/utils/theme/appbar.dart';
-import 'package:runshaw/utils/vendor/spinner/loading_indicator.dart';
 
 class IndividualBusPage extends StatefulWidget {
   final String bay;
@@ -118,7 +117,7 @@ class _IndividualBusPageState extends State<IndividualBusPage> {
       body: _isLoading
           ? Center(
               child: LoadingIndicator(
-              activeIndicatorColor: primaryColor,
+              color: primaryColor,
             ))
           : SingleChildScrollView(
               child: Column(

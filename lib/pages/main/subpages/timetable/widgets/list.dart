@@ -6,7 +6,6 @@ import 'package:runshaw/pages/main/subpages/timetable/widgets/extensions.dart';
 import 'package:runshaw/pages/sync/sync.dart';
 import 'package:runshaw/utils/models/event.dart';
 import 'package:runshaw/utils/models/event_category.dart';
-import 'package:runshaw/utils/vendor/spinner/loading_indicator.dart';
 
 class TimetableList extends StatelessWidget {
   final List<Event> events;

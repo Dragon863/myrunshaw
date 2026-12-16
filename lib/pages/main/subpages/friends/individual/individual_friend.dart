@@ -12,7 +12,6 @@ import 'package:runshaw/utils/models/event.dart';
 import 'package:runshaw/utils/models/event_category.dart';
 import 'package:runshaw/utils/pfp_helper.dart';
 import 'package:runshaw/utils/theme/appbar.dart';
-import 'package:runshaw/utils/vendor/spinner/loading_indicator.dart';
 
 class IndividualFriendPage extends StatefulWidget {
   final String userId;
