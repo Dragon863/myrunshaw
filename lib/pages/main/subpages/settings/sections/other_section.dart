@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
 import 'package:runshaw/utils/widgets/runshaw_pay_widget_sync.dart';
 import 'package:runshaw/utils/logging.dart';
 import 'package:runshaw/utils/wifi/wifi_profile_service.dart';
@@ -137,8 +137,8 @@ class _SettingsOtherSectionState extends State<SettingsOtherSection> {
           ),
           trailing: const Icon(Icons.wifi),
           onTap: () async {
-            final BaseAPI api = context.read<BaseAPI>();
-            final String? email = await api.currentUser?.email;
+            final ProfileRepository api = context.read<ProfileRepository>();
+            final String? email = api.currentUser?.email;
             if (email == null) {
               // should be impossible, but just in case
               ScaffoldMessenger.of(context).showSnackBar(
@@ -154,7 +154,7 @@ class _SettingsOtherSectionState extends State<SettingsOtherSection> {
                 await WifiProfileService()
                     .configure(username: email, password: pw);
               } on WifiProfileException catch (e) {
-                if (!e.cancelled) {
+                if (!e.cancelled && context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(

@@ -1,4 +1,5 @@
-import 'dart:async';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -8,7 +9,7 @@ import 'package:flutter_slider_drawer/flutter_slider_drawer.dart';
 import 'package:gaimon/gaimon.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/main/slider/slider_view.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:runshaw/utils/theme/theme_provider.dart';
 import 'package:runshaw/utils/notifications/notification_service.dart';
 import 'main_helpers.dart';
@@ -29,14 +30,16 @@ class _MainPageState extends State<MainPage> {
   // Replaces _currentIndex and title
   AppDestination _currentDest = AppDestination.home;
 
-  String notification = "";
+  late final AppLifecycleListener _lifecycle;
   bool showNotifs = true;
   bool isDraggable = false;
 
   @override
   void initState() {
     super.initState();
-    loadNotifications();
+    _lifecycle = AppLifecycleListener(onResume: () {
+      if (mounted) context.read<SyncCoordinator>().refresh();
+    });
     _updateDraggable();
     nextRoute();
     _openNotificationDestination();
@@ -92,17 +95,23 @@ class _MainPageState extends State<MainPage> {
     });
   }
 
-  Future<void> loadNotifications() async {
-    final api = context.read<BaseAPI>();
-    final response = await api.getFriendRequests();
-    if (!mounted) return;
-    setState(() {
-      notification = response.isNotEmpty ? " (${response.length})" : "";
-    });
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final sync = context.watch<SyncCoordinator>();
+    if (sync.data == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && sync.data == null) context.go('/login');
+      });
+      return const SizedBox.shrink();
+    }
+    final count = sync.data!.pendingRequests.length;
+    final notification = count == 0 ? '' : ' ($count)';
     final themeProvider = context.watch<ThemeProvider>();
     final backgroundColor = themeProvider.isLightMode
         ? Colors.red
@@ -124,68 +133,81 @@ class _MainPageState extends State<MainPage> {
         backgroundColor: backgroundColor,
         body: SafeArea(
           bottom: false,
-          child: Stack(
-            children: [
-              SliderDrawer(
-                key: _sliderDrawerKey,
-                sliderOpenSize: 200,
-                isDraggable: isDraggable,
-                slider: SliderView(
-                  currentDest: _currentDest,
-                  notification: notification,
-                  showNotifs: showNotifs,
-                  drawerAnimationController:
-                      _sliderDrawerKey.currentState?.animationController,
-                  onItemClick: (destination) async {
-                    if (!kIsWeb && !Platform.isLinux) {
-                      if (await Gaimon.canSupportsHaptic) Gaimon.selection();
-                    }
-                    _sliderDrawerKey.currentState?.closeSlider();
-                    setState(() {
-                      _currentDest = destination;
-                      _updateDraggable();
-                    });
-                    await loadNotifications();
-                  },
-                ),
-                appBar: _currentDest.hideAppBar
-                    ? const SizedBox.shrink()
-                    : SliderAppBar(
-                        config: SliderAppBarConfig(
-                          title: Text(
-                            _currentDest.getTitle(notification),
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
+          child: Column(children: [
+            if (sync.stale && sync.savedAt != null)
+              Material(
+                  color: Theme.of(context).colorScheme.secondaryContainer,
+                  child: Row(children: [
+                    const SizedBox(width: 12),
+                    Expanded(
+                        child: Text(
+                            'Showing saved data · ${DateFormat('d MMM, HH:mm').format(sync.savedAt!.toLocal())}')),
+                    TextButton(
+                        onPressed: sync.refresh, child: const Text('Retry')),
+                  ])),
+            Expanded(
+                child: Stack(
+              children: [
+                SliderDrawer(
+                  key: _sliderDrawerKey,
+                  sliderOpenSize: 200,
+                  isDraggable: isDraggable,
+                  slider: SliderView(
+                    currentDest: _currentDest,
+                    notification: notification,
+                    showNotifs: showNotifs,
+                    drawerAnimationController:
+                        _sliderDrawerKey.currentState?.animationController,
+                    onItemClick: (destination) async {
+                      if (!kIsWeb && !Platform.isLinux) {
+                        if (await Gaimon.canSupportsHaptic) Gaimon.selection();
+                      }
+                      _sliderDrawerKey.currentState?.closeSlider();
+                      setState(() {
+                        _currentDest = destination;
+                        _updateDraggable();
+                      });
+                    },
+                  ),
+                  appBar: _currentDest.hideAppBar
+                      ? const SizedBox.shrink()
+                      : SliderAppBar(
+                          config: SliderAppBarConfig(
+                            title: Text(
+                              _currentDest.getTitle(notification),
+                              style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                              textAlign: TextAlign.center,
                             ),
-                            textAlign: TextAlign.center,
+                            backgroundColor: backgroundColor,
+                            padding: const EdgeInsets.only(top: 4),
+                            drawerIconColor: Colors.white,
                           ),
-                          backgroundColor: backgroundColor,
-                          padding: const EdgeInsets.only(top: 4),
-                          drawerIconColor: Colors.white,
                         ),
-                      ),
-                child: _currentDest.page,
-              ),
-              Visibility(
-                visible: _currentDest
-                    .hideAppBar, // Menu button handled automatically!
-                child: Positioned(
-                  top: 16,
-                  left: 16,
-                  child: FloatingActionButton(
-                    heroTag: "menubtn",
-                    tooltip: "Open menu",
-                    mini: true,
-                    shape: const CircleBorder(),
-                    onPressed: () => _sliderDrawerKey.currentState?.toggle(),
-                    child: const Icon(Icons.menu, semanticLabel: "Open menu"),
+                  child: _currentDest.page,
+                ),
+                Visibility(
+                  visible: _currentDest
+                      .hideAppBar, // Menu button handled automatically!
+                  child: Positioned(
+                    top: 16,
+                    left: 16,
+                    child: FloatingActionButton(
+                      heroTag: "menubtn",
+                      tooltip: "Open menu",
+                      mini: true,
+                      shape: const CircleBorder(),
+                      onPressed: () => _sliderDrawerKey.currentState?.toggle(),
+                      child: const Icon(Icons.menu, semanticLabel: "Open menu"),
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            )),
+          ]),
         ),
       ),
     );

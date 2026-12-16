@@ -1,6 +1,4 @@
-import 'package:runshaw/core/network/api_client.dart';
-import 'package:runshaw/data/services/bus_service.dart';
-import 'package:runshaw/data/repositories/bus_repository.dart';
+import 'app_providers.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -14,7 +12,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'firebase_options.dart';
 
-import 'package:runshaw/utils/api.dart';
 import 'package:runshaw/utils/config.dart';
 import 'package:runshaw/utils/logging.dart';
 import 'package:runshaw/utils/theme/dark.dart';
@@ -55,28 +52,10 @@ void main() async {
   await themeProvider.initTheme();
   await RunshawPayWidgetSync.initialize();
 
-  runApp(
-    MultiProvider(
-      providers: [
-        Provider<ApiClient>(
-          create: (_) => ApiClient(),
-          dispose: (_, client) => client.dispose(),
-        ),
-        Provider(create: (context) => BusService(context.read<ApiClient>())),
-        Provider(
-            create: (context) => BusRepository(context.read<BusService>())),
-        ChangeNotifierProvider(
-            create: (context) => BaseAPI(
-                  context.read<ApiClient>(),
-                  context.read<BusRepository>(),
-                )),
-        ChangeNotifierProvider.value(value: themeProvider),
-      ],
-      child: BaseApp(
-        router: router,
-      ),
-    ),
-  );
+  runApp(AppProviders(
+    child: ChangeNotifierProvider.value(
+        value: themeProvider, child: BaseApp(router: router)),
+  ));
 }
 
 class BaseApp extends StatelessWidget {

@@ -1,10 +1,11 @@
+import 'payment_view_model.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/main/subpages/pay/components/transactioncard.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/payment_repository.dart';
 import 'package:runshaw/utils/models/exceptions.dart';
 import 'package:runshaw/utils/models/transaction.dart';
 import 'package:runshaw/utils/theme/theme_provider.dart';
@@ -21,14 +22,13 @@ class RunshawPayPage extends StatefulWidget {
 
 class _RunshawPayPageState extends State<RunshawPayPage> {
   bool? payDisabled;
-  bool loadingBalance = true;
-  bool loadingTransactions = true;
-  String balance = "£0.00";
-  List<Widget> cardWidgets = [];
+  late final PaymentViewModel _payments;
 
   @override
   void initState() {
     super.initState();
+    _payments = PaymentViewModel(context.read<PaymentRepository>())
+      ..addListener(_update);
     checkPayFeatureFlag();
   }
 
@@ -46,169 +46,74 @@ class _RunshawPayPageState extends State<RunshawPayPage> {
       loadIntro();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          loadBalance();
-          loadTransactions();
+          _payments.refresh();
         }
       });
     }
   }
 
-  Future<void> loadBalance() async {
-    if (!mounted) return;
-    final BaseAPI api = context.read<BaseAPI>();
-    try {
-      final String? bal = await api.getRunshawPayBalance();
-      if (bal != null && mounted) {
-        setState(() {
-          balance = bal.replaceAll("£", ""); // remove £ symbol if present
-          loadingBalance = false;
-        });
-      } else if (mounted) {
-        setState(() {
-          balance = "Error";
-          loadingBalance = false;
-        });
-      }
-    } catch (e) {
-      await Posthog().capture(
-        eventName: 'runshawpay_balance_error',
-        properties: {
-          'error': e.toString(),
-        },
-      );
-      if (mounted) {
-        setState(() {
-          balance = "Error";
-          loadingBalance = false;
-        });
-      }
+  void _update() => setState(() {});
+
+  List<Widget> _transactionCards() {
+    final error = _payments.transactionError;
+    if (error != null) {
+      return [
+        Center(child: Text(error)),
+        TextButton(onPressed: _payments.refresh, child: const Text('Retry'))
+      ];
     }
-  }
+    final transactions = _payments.transactions;
+    if (transactions.isEmpty) {
+      return [const Center(child: Text('No transactions found.'))];
+    }
+    final apiDateFormat = DateFormat('dd/MM/yyyy');
+    List<Widget> newWidgets = [];
+    String? lastDate;
 
-  Future<void> loadTransactions() async {
-    if (!mounted) return;
-    final BaseAPI api = context.read<BaseAPI>();
-    try {
-      final transactions = await api.getRunshawPayTransactions();
-      await Posthog().capture(
-        eventName: 'runshawpay_transactions_loaded',
-        properties: {
-          'transaction_count': transactions.length,
-        },
-      );
-      if (transactions.isEmpty) {
-        setState(() {
-          cardWidgets = [const Center(child: Text("No transactions found."))];
-          loadingTransactions = false;
-        });
-        return;
-      }
-
-      final DateFormat apiDateFormat = DateFormat("dd/MM/yyyy");
-
-      transactions.sort((a, b) {
-        try {
-          final DateTime dateA = apiDateFormat.parse(a.date);
-          final DateTime dateB = apiDateFormat.parse(b.date);
-          return dateB.compareTo(dateA);
-        } catch (e) {
-          // parse fail
-          return 0;
-        }
-      });
-
-      List<Widget> newWidgets = [];
-      String? lastDate;
-
-      for (final Transaction transaction in transactions) {
-        if (lastDate != transaction.date) {
-          newWidgets.add(
-            Padding(
-              padding: const EdgeInsets.only(
-                  top: 6.0, bottom: 6.0, left: 16.0, right: 16.0),
-              child: Text(
-                _formatDateTitle(apiDateFormat.parse(transaction.date)),
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                  color: Theme.of(context).colorScheme.onSurface.withAlpha(
-                        (0.9 * 255).round(), // 90% opacity
-                      ),
-                ),
-              ),
-            ),
-          );
-          lastDate = transaction.date;
-        }
-
+    for (final Transaction transaction in transactions) {
+      if (lastDate != transaction.date) {
         newWidgets.add(
-          TransactionCard(
-            topText: transaction.details,
-            bottomText: transaction.action,
-            trailing: Text(
-              transaction.amount,
+          Padding(
+            padding: const EdgeInsets.only(
+                top: 6.0, bottom: 6.0, left: 16.0, right: 16.0),
+            child: Text(
+              _formatDateTitle(apiDateFormat.parse(transaction.date)),
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                color: transaction.action.contains("Spend")
-                    ? Colors.red
-                    : Colors.green,
+                fontSize: 16,
+                color: Theme.of(context).colorScheme.onSurface.withAlpha(
+                      (0.9 * 255).round(), // 90% opacity
+                    ),
               ),
             ),
           ),
         );
+        lastDate = transaction.date;
       }
 
-      if (mounted) {
-        setState(() {
-          cardWidgets = newWidgets;
-          loadingTransactions = false;
-        });
-      }
-    } on RunshawPayException catch (e) {
-      if (mounted) {
-        setState(() {
-          cardWidgets = [
-            Icon(
-              Icons.error_outline,
-              size: 64,
-              color: Theme.of(context).colorScheme.onSurface,
+      newWidgets.add(
+        TransactionCard(
+          topText: transaction.details,
+          bottomText: transaction.action,
+          trailing: Text(
+            transaction.amount,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: transaction.action.contains("Spend")
+                  ? Colors.red
+                  : Colors.green,
             ),
-            const SizedBox(height: 12),
-            Center(child: Text(e.cause, textAlign: TextAlign.center))
-          ];
-          loadingTransactions = false;
-          balance = "Error";
-          loadingBalance = false;
-        });
-      }
-      await Posthog().capture(
-        eventName: 'runshawpay_transactions_error',
-        properties: {
-          'error_cause': e.cause,
-        },
+          ),
+        ),
       );
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          cardWidgets = [
-            Icon(
-              Icons.error_outline,
-              size: 64,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-            const SizedBox(height: 12),
-            const Center(
-                child: Text("An unexpected error occurred",
-                    textAlign: TextAlign.center))
-          ];
-          loadingTransactions = false;
-        });
-      }
     }
+
+    return newWidgets;
   }
 
   @override
   void dispose() {
+    _payments.dispose();
     super.dispose();
   }
 
@@ -231,6 +136,7 @@ class _RunshawPayPageState extends State<RunshawPayPage> {
   void loadIntro() async {
     final SharedPreferences preferences = await SharedPreferences.getInstance();
     final bool? shownBefore = preferences.getBool("shown_runshawpay_intro");
+    if (!mounted) return;
     if (shownBefore == null || !shownBefore) {
       showDialog(
         context: context,
@@ -421,7 +327,7 @@ class _RunshawPayPageState extends State<RunshawPayPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Skeletonizer(
-                                  enabled: loadingBalance,
+                                  enabled: _payments.loadingBalance,
                                   effect: ShimmerEffect(
                                     baseColor:
                                         context.read<ThemeProvider>().isDarkMode
@@ -457,7 +363,7 @@ class _RunshawPayPageState extends State<RunshawPayPage> {
                                         ),
                                       ),
                                       Text(
-                                        balance,
+                                        _payments.balance ?? 'Error',
                                         style: GoogleFonts.oxanium(
                                           color: context
                                                   .read<ThemeProvider>()
@@ -501,7 +407,8 @@ class _RunshawPayPageState extends State<RunshawPayPage> {
                               ),
                               onPressed: () async {
                                 try {
-                                  final BaseAPI api = context.read<BaseAPI>();
+                                  final PaymentRepository api =
+                                      context.read<PaymentRepository>();
                                   final String topUpUrl =
                                       await api.getRunshawPayTopupUrl();
                                   if (await canLaunchUrlString(topUpUrl)) {
@@ -510,6 +417,7 @@ class _RunshawPayPageState extends State<RunshawPayPage> {
                                       mode: LaunchMode.externalApplication,
                                     );
                                   } else {
+                                    if (!context.mounted) return;
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
                                         content:
@@ -522,6 +430,7 @@ class _RunshawPayPageState extends State<RunshawPayPage> {
                                     );
                                   }
                                 } on RunshawPayException catch (e) {
+                                  if (!context.mounted) return;
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content:
@@ -534,6 +443,12 @@ class _RunshawPayPageState extends State<RunshawPayPage> {
                                       'error_cause': e.cause,
                                     },
                                   );
+                                } catch (_) {
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                          content: Text(
+                                              'Could not open the top up page.')));
                                 }
                               },
                             ),
@@ -554,10 +469,10 @@ class _RunshawPayPageState extends State<RunshawPayPage> {
                   ),
                 ),
                 Skeletonizer(
-                  enabled: loadingTransactions,
+                  enabled: _payments.loadingTransactions,
                   child: Padding(
                     padding: const EdgeInsets.all(4.0),
-                    child: loadingTransactions
+                    child: _payments.loadingTransactions
                         ? ListView.builder(
                             itemBuilder: (_, index) {
                               return TransactionCard(
@@ -574,7 +489,7 @@ class _RunshawPayPageState extends State<RunshawPayPage> {
                         : ListView(
                             shrinkWrap: true,
                             physics: const NeverScrollableScrollPhysics(),
-                            children: cardWidgets,
+                            children: _transactionCards(),
                           ),
                   ),
                 ),

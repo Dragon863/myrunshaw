@@ -9,12 +9,14 @@ import 'package:runshaw/pages/main/subpages/home/inapp/inapp.dart';
 import 'package:runshaw/pages/main/subpages/timetable/widgets/list.dart';
 import 'package:runshaw/pages/qr/qr_page.dart';
 import 'package:runshaw/pages/scan/scan.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
+import 'package:runshaw/data/sync/sync_coordinator.dart';
+import 'package:runshaw/data/repositories/friend_repository.dart';
+import 'package:runshaw/data/repositories/timetable_repository.dart';
 import 'package:runshaw/utils/config.dart';
 import 'package:runshaw/utils/pfp_helper.dart';
 import 'package:runshaw/utils/string_utils.dart';
 import 'package:runshaw/utils/theme/theme_provider.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -24,28 +26,25 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  late final HomeController _controller;
+  late HomeController _controller;
+  late Future<List<BusBayInfo>> _busCards;
+  bool _checkedNotices = false;
 
   @override
-  void initState() {
-    super.initState();
-    _controller =
-        HomeController(context.read<BaseAPI>(), context.read<BusRepository>());
-    _controller.addListener(_rebuild);
-    _controller.init().then((_) {
-      if (mounted) checkInAppAlerts(context);
-    });
-  }
-
-  void _rebuild() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  void dispose() {
-    _controller.removeListener(_rebuild);
-    _controller.dispose();
-    super.dispose();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _controller = HomeController(
+        context.watch<SyncCoordinator>(),
+        context.read<ProfileRepository>(),
+        context.read<TimetableRepository>(),
+        context.read<FriendRepository>());
+    _busCards = _controller.busCards(context.read<BusRepository>());
+    if (!_checkedNotices && !_controller.sync.stale) {
+      _checkedNotices = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) checkInAppAlerts(context);
+      });
+    }
   }
 
   Widget _buildBusCard(BusBayInfo info) {
@@ -103,7 +102,7 @@ class _HomePageState extends State<HomePage> {
             child: CircleAvatar(
               radius: 25,
               foregroundImage: CachedNetworkImageProvider(
-                friend.pfpPreviewUrl,
+                friend.pfpUrl,
                 errorListener: (error) {},
               ),
               child: Text(
@@ -142,13 +141,11 @@ class _HomePageState extends State<HomePage> {
                   child: CircleAvatar(
                     radius: 60,
                     foregroundImage: CachedNetworkImageProvider(
-                      _controller.pfpUrl ?? "",
+                      _controller.pfpUrl,
                       errorListener: (error) {},
                     ),
                     child: Text(
-                      _controller.name == "Loading..."
-                          ? "..."
-                          : getFirstNameCharacter(_controller.name),
+                      getFirstNameCharacter(_controller.name),
                       style: TextStyle(
                         fontSize: 48,
                         fontWeight: FontWeight.bold,
@@ -157,19 +154,13 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Skeletonizer(
-                  enabled: _controller.name == "Loading...",
-                  child: Text(
-                    truncateName(_controller.name),
-                    style: TextStyle(fontSize: 22),
-                  ),
+                Text(
+                  truncateName(_controller.name),
+                  style: TextStyle(fontSize: 22),
                 ),
-                Skeletonizer(
-                  enabled: _controller.userId == "12345678901",
-                  child: Text(
-                    _controller.userId,
-                    style: TextStyle(fontWeight: FontWeight.w200),
-                  ),
+                Text(
+                  _controller.userId,
+                  style: TextStyle(fontWeight: FontWeight.w200),
                 ),
               ],
             ),
@@ -195,16 +186,13 @@ class _HomePageState extends State<HomePage> {
                   children: [
                     const SizedBox(height: 8),
                     Text('Next Event:', style: TextStyle()),
-                    Skeletonizer(
-                      enabled: _controller.nextLesson == "Loading...",
-                      child: Text(
-                        _controller.nextLesson,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        overflow: TextOverflow.visible,
+                    Text(
+                      _controller.nextLesson,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
                       ),
+                      overflow: TextOverflow.visible,
                     ),
                   ],
                 ),
@@ -224,16 +212,13 @@ class _HomePageState extends State<HomePage> {
                   children: [
                     const SizedBox(height: 8),
                     Text('Details:', style: TextStyle()),
-                    Skeletonizer(
-                      enabled: _controller.nextDetails == "Loading...",
-                      child: Text(
-                        _controller.nextDetails,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        overflow: TextOverflow.visible,
+                    Text(
+                      _controller.nextDetails,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
                       ),
+                      overflow: TextOverflow.visible,
                     ),
                   ],
                 ),
@@ -256,7 +241,7 @@ class _HomePageState extends State<HomePage> {
               : null,
           borderRadius: BorderRadius.circular(8),
           onTap: () async {
-            final BaseAPI api = context.read<BaseAPI>();
+            final ProfileRepository api = context.read<ProfileRepository>();
             final String code = await api.getCode();
             if (!mounted) return;
             if (code == "000000") {
@@ -284,10 +269,10 @@ class _HomePageState extends State<HomePage> {
                                 includeSuffix: true,
                               ),
                             ));
-                        if (result != null) {
-                          final BaseAPI api = context.read<BaseAPI>();
+                        if (result != null && context.mounted) {
                           await api
                               .setCode(result.split("-")[1]); // suffix only
+                          if (!context.mounted) return;
                           Navigator.of(context).pop();
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
@@ -307,7 +292,7 @@ class _HomePageState extends State<HomePage> {
                 MaterialPageRoute(
                   builder: (context) => QrCodePage(
                     qrUrl:
-                        "${MyRunshawConfig.qrBaseUrl}${context.read<BaseAPI>().user!.$id.toUpperCase()}-$code",
+                        "${MyRunshawConfig.qrBaseUrl}${_controller.userId.toUpperCase()}-$code",
                   ),
                 ),
               );
@@ -345,6 +330,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final freeFriends = _controller.freeFriendsData;
     return Scaffold(
       body: Center(
         child: Container(
@@ -353,7 +339,16 @@ class _HomePageState extends State<HomePage> {
             padding: const EdgeInsets.only(left: 6, right: 6),
             child: ListView(
               children: [
-                ..._controller.busBayInfos.map(_buildBusCard),
+                FutureBuilder<List<BusBayInfo>>(
+                  future: _busCards,
+                  builder: (_, snapshot) => snapshot.connectionState ==
+                              ConnectionState.done &&
+                          snapshot.hasData
+                      ? Column(
+                          children:
+                              snapshot.requireData.map(_buildBusCard).toList())
+                      : const SizedBox.shrink(),
+                ),
                 Row(
                   children: [
                     Expanded(child: _buildProfileCard()),
@@ -362,7 +357,7 @@ class _HomePageState extends State<HomePage> {
                 ),
                 _buildQrCard(),
                 const SizedBox(height: 8),
-                if (_controller.freeFriendsData.isNotEmpty) ...[
+                if (freeFriends.isNotEmpty) ...[
                   Text(
                     'Free Now:',
                     style: TextStyle(
@@ -374,9 +369,7 @@ class _HomePageState extends State<HomePage> {
                     padding: const EdgeInsets.only(left: 8.0),
                     child: Wrap(
                       runSpacing: 2,
-                      children: _controller.freeFriendsData
-                          .map(_buildFriendAvatar)
-                          .toList(),
+                      children: freeFriends.map(_buildFriendAvatar).toList(),
                     ),
                   ),
                 ],
@@ -405,7 +398,7 @@ class _HomePageState extends State<HomePage> {
       ),
       floatingActionButton: FloatingActionButton(
         tooltip: "Refresh data",
-        onPressed: () => _controller.loadData(allowCache: false),
+        onPressed: _controller.sync.refresh,
         child: const Icon(Icons.refresh, semanticLabel: "Refresh data"),
       ),
     );

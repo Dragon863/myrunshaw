@@ -123,28 +123,6 @@ class InAppNoticeData {
       );
 }
 
-class FriendRequestData {
-  const FriendRequestData({
-    required this.id,
-    required this.senderId,
-    required this.receiverId,
-    required this.status,
-  });
-
-  final int id;
-  final String senderId;
-  final String receiverId;
-  final String status;
-
-  factory FriendRequestData.fromJson(Map<String, dynamic> json) =>
-      FriendRequestData(
-        id: _readInt(json, 'id', 'requestId'),
-        senderId: _read(json, 'sender_id', 'senderId')?.toString() ?? '',
-        receiverId: _read(json, 'receiver_id', 'receiverId')?.toString() ?? '',
-        status: json['status']?.toString() ?? '',
-      );
-}
-
 Object? _read(Map<String, dynamic> json, String first, String second) =>
     json[first] ?? json[second];
 
@@ -158,15 +136,6 @@ bool _readBool(
   if (value is bool) return value;
   if (value is String) return value.toLowerCase() == 'true';
   return defaultValue;
-}
-
-int _readInt(
-  Map<String, dynamic> json,
-  String first,
-  String second,
-) {
-  final value = _read(json, first, second);
-  return value is int ? value : int.tryParse('$value') ?? 0;
 }
 
 double _readDouble(Object? value) =>

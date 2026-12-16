@@ -1,17 +1,19 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/friend_repository.dart';
 import 'package:runshaw/utils/pfp_helper.dart';
 
 class FriendRequestTile extends StatefulWidget {
   final String uid;
+  final String name;
   final String? profilePicUrl;
   final int id;
 
   const FriendRequestTile({
     super.key,
     required this.uid,
+    required this.name,
     required this.id,
     this.profilePicUrl,
   });
@@ -21,61 +23,27 @@ class FriendRequestTile extends StatefulWidget {
 }
 
 class _FriendRequestTileState extends State<FriendRequestTile> {
-  String name = "Loading...";
-  bool responded = false;
   bool disableButtons = false;
 
-  @override
-  void initState() {
-    super.initState();
-    getName();
-  }
-
-  Future<void> getName() async {
-    final api = context.read<BaseAPI>();
-    final name = await api.getName(widget.uid);
-    setState(() {
-      if (name == "") {
-        this.name = "Unknown";
-      } else {
-        this.name = name;
-      }
-    });
-  }
-
-  Future<void> respond(bool response) async {
-    if (disableButtons) {
-      return;
+  Future<void> respond(bool accept) async {
+    if (disableButtons) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => disableButtons = true);
+    final ok = await context
+        .read<FriendRepository>()
+        .respondToFriendRequest(accept, widget.id);
+    if (mounted) setState(() => disableButtons = false);
+    if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(ok
+              ? "${accept ? 'Accepted' : 'Declined'} friend request from ${widget.name}!"
+              : 'Could not respond. Please retry.')));
     }
-    final api = context.read<BaseAPI>();
-    setState(() {
-      disableButtons = true;
-    });
-    final bool result =
-        await api.respondToFriendRequest(widget.uid, response, widget.id);
-    if (result) {
-      setState(() {
-        responded = true;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            response
-                ? "Accepted friend request from $name!"
-                : "Declined friend request from $name!",
-          ),
-        ),
-      );
-      await api
-          .refreshUser(); // ensures name is cached to prevent friends list breaking
-    }
-    setState(() {
-      name = response ? "Accepted" : "Declined";
-    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final name = widget.name.isEmpty ? 'Unknown' : widget.name;
     return ListTile(
       leading: CircleAvatar(
         foregroundImage: widget.profilePicUrl == null
@@ -94,7 +62,7 @@ class _FriendRequestTileState extends State<FriendRequestTile> {
       ),
       title: Text(name),
       subtitle: const Text("Received"),
-      trailing: !responded
+      trailing: !disableButtons
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [

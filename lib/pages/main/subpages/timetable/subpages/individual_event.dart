@@ -1,11 +1,13 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:runshaw/pages/main/subpages/friends/individual/helpers.dart';
+import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:runshaw/pages/main/subpages/friends/individual/individual_friend.dart';
 import 'package:runshaw/pages/main/subpages/map/individual_map.dart';
 import 'package:runshaw/pages/main/subpages/map/locations.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/friend_repository.dart';
+import 'package:runshaw/data/repositories/timetable_repository.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
 import 'package:runshaw/utils/logging.dart';
 import 'package:runshaw/utils/models/event.dart';
 import 'package:runshaw/utils/pfp_helper.dart';
@@ -37,7 +39,6 @@ class IndividualEventPage extends StatefulWidget {
 class _IndividualEventPageState extends State<IndividualEventPage> {
   String? building;
   String? image;
-  List<Widget> friends = [];
 
   void loadMapLocation() {
     if (widget.eventLocation == "" || widget.eventLocation == null) {
@@ -59,38 +60,28 @@ class _IndividualEventPageState extends State<IndividualEventPage> {
     }
   }
 
-  void loadFriends() async {
-    setState(() {
-      friends = [
-        const ListTile(
-          leading: SizedBox(
-            height: 18,
-            width: 18,
-            child: CircularProgressIndicator(),
-          ),
-          title: Text("Loading..."),
-        )
+  List<Widget> _friends() {
+    if (context.watch<SyncCoordinator>().stale) {
+      return const [
+        ListTile(
+            title: Text(
+                'Friend availability unavailable while showing saved data.'))
       ];
-    });
-    final api = context.read<BaseAPI>();
-    final fetchedFriends = await api.getFriends();
-    if (!mounted) return;
+    }
+    final api = context.read<FriendRepository>();
+    final fetchedFriends = api.friends;
+    final tables = context.read<TimetableRepository>();
+    final profiles = context.read<ProfileRepository>();
     final List<Widget> friendsList = [];
 
     for (final friend in fetchedFriends) {
-      final String userId = friend['userid'];
-      final List<Event> events = await api.fetchEvents(
-          userId: userId, includeAll: true, allowCache: true);
-      final String name = await api.getName(userId);
-      final String pfpUrl = api.getPfpUrl(userId);
-      String current = "";
-
-      current = fetchCurrentEventAt(
-        events,
-        widget.dtStart.add(const Duration(minutes: 1)),
-      );
-
-      if ((current == "No Event" || current.contains("Aspire")) &&
+      final userId = friend.studentId;
+      final events = tables.events(userId: userId, includeAll: true);
+      final name = friend.name;
+      final pfpUrl = profiles.getPfpUrl(userId);
+      final availability = tables.availability(
+          userId, widget.dtStart.add(const Duration(minutes: 1)));
+      if (availability?.free == true &&
           events
                   .where(
                     (Event element) =>
@@ -198,27 +189,18 @@ class _IndividualEventPageState extends State<IndividualEventPage> {
         );
       }
     }
-    if (!mounted) return;
     if (friendsList.isEmpty) {
-      setState(() {
-        friends = [
-          const ListTile(
-            title: Text("No friends are free during this event"),
-          )
-        ];
-      });
-    } else {
-      setState(() {
-        friends = friendsList;
-      });
+      return const [
+        ListTile(title: Text('No friends are free during this event'))
+      ];
     }
+    return friendsList;
   }
 
   @override
   void initState() {
-    loadMapLocation();
-    loadFriends();
     super.initState();
+    loadMapLocation();
   }
 
   @override
@@ -372,7 +354,7 @@ class _IndividualEventPageState extends State<IndividualEventPage> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  ...friends,
+                  ..._friends(),
                 ],
               ),
             ),

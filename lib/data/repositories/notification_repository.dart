@@ -7,40 +7,9 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:runshaw/utils/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'api_core.dart';
-
-/// a notification-capable installation belonging to the current account.
-class NotificationDevice {
-  final String id;
-  final String name;
-  final String platform;
-  final bool notificationsEnabled;
-  final bool busNotificationsEnabled;
-  final bool isCurrentDevice;
-
-  const NotificationDevice({
-    required this.id,
-    required this.name,
-    required this.platform,
-    required this.notificationsEnabled,
-    required this.busNotificationsEnabled,
-    required this.isCurrentDevice,
-  });
-
-  factory NotificationDevice.fromJson(Map<String, dynamic> json) {
-    return NotificationDevice(
-      id: json['deviceId']?.toString() ?? json['id']?.toString() ?? '',
-      name: json['name']?.toString() ?? 'Unknown device',
-      platform: json['platform']?.toString() ?? 'unknown',
-      notificationsEnabled: json['notificationsEnabled'] != false,
-      busNotificationsEnabled: json['busNotificationsEnabled'] != false,
-      isCurrentDevice: json['isCurrentDevice'] == true,
-    );
-  }
-}
+import 'package:runshaw/core/network/api_client.dart';
 
 class CurrentDeviceNotificationPreference {
   final bool notificationsEnabled;
@@ -60,28 +29,30 @@ class CurrentDeviceNotificationPreference {
   }
 }
 
-mixin ApiNotifications on ApiCore {
+class NotificationRepository {
+  NotificationRepository(this._client);
+  final ApiClient _client;
+
   StreamSubscription<String>? _tokenRefreshSubscription;
 
-  @override
   void dispose() {
     _tokenRefreshSubscription?.cancel();
-    super.dispose();
   }
 
   /// Registers this installation and replaces its token when FCM rotates it.
   Future<void> registerCurrentDeviceForNotifications() async {
-    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS) || jwt == null) {
+    if (kIsWeb ||
+        !(Platform.isAndroid || Platform.isIOS) ||
+        _client.session.jwt == null) {
       return;
     }
 
     final token = await FirebaseMessaging.instance.getToken();
-    debugLog("FCM token: $token", level: 1);
     if (token == null || token.isEmpty) return;
 
     final deviceId = await _deviceId();
     final response =
-        await apiPut('/api/notifications/devices/$deviceId', body: {
+        await _client.put('/api/notifications/devices/$deviceId', body: {
       'token': token,
       ...await _deviceDetails(),
     });
@@ -94,10 +65,11 @@ mixin ApiNotifications on ApiCore {
     _tokenRefreshSubscription ??=
         FirebaseMessaging.instance.onTokenRefresh.listen(
       (newToken) async {
-        if (jwt == null) return;
+        if (_client.session.jwt == null) return;
         try {
           final refreshedDeviceId = await _deviceId();
-          await apiPut('/api/notifications/devices/$refreshedDeviceId', body: {
+          await _client
+              .put('/api/notifications/devices/$refreshedDeviceId', body: {
             'token': newToken,
             ...await _deviceDetails(),
           });
@@ -112,7 +84,7 @@ mixin ApiNotifications on ApiCore {
       getCurrentDeviceNotificationPreference() async {
     final deviceId = await _deviceId();
     final response =
-        await apiGet('/api/notifications/devices/$deviceId/preferences');
+        await _client.get('/api/notifications/devices/$deviceId/preferences');
     if (response.statusCode == 404) {
       return const CurrentDeviceNotificationPreference(
         notificationsEnabled: true,
@@ -127,8 +99,8 @@ mixin ApiNotifications on ApiCore {
 
   Future<void> setCurrentDeviceBusNotifications(bool enabled) async {
     final deviceId = await _deviceId();
-    final response =
-        await apiPut('/api/notifications/devices/$deviceId/preferences', body: {
+    final response = await _client
+        .put('/api/notifications/devices/$deviceId/preferences', body: {
       'busNotificationsEnabled': enabled,
     });
     if (response.statusCode != 200 && response.statusCode != 204) {

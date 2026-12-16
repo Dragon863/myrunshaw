@@ -1,3 +1,4 @@
+import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:runshaw/data/repositories/bus_repository.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,7 +9,7 @@ import 'package:runshaw/pages/main/subpages/friends/individual/user_info/user_in
 import 'package:runshaw/pages/main/subpages/timetable/subpages/individual_event.dart';
 import 'package:runshaw/pages/main/subpages/timetable/widgets/events_card.dart';
 import 'package:runshaw/pages/main/subpages/timetable/widgets/extensions.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/timetable_repository.dart';
 import 'package:runshaw/utils/models/event.dart';
 import 'package:runshaw/utils/models/event_category.dart';
 import 'package:runshaw/utils/pfp_helper.dart';
@@ -31,53 +32,37 @@ class IndividualFriendPage extends StatefulWidget {
 }
 
 class _IndividualFriendPageState extends State<IndividualFriendPage> {
-  List<Event> _events = [];
-  String currentEvent = "Loading...";
   String? bus;
 
   @override
   void initState() {
-    _refresh();
     super.initState();
+    _loadBus();
   }
 
   Future<void> _refresh() async {
-    final BaseAPI api = context.read<BaseAPI>();
-    final busNumber =
-        await context.read<BusRepository>().getBusFor(widget.userId);
+    await Future.wait<void>(
+        [_loadBus(), context.read<SyncCoordinator>().refresh().then((_) {})]);
+  }
 
-    if (!mounted) return;
-    setState(() {
-      bus = busNumber;
-    });
-
-    final List<Event> events =
-        await api.fetchEvents(userId: widget.userId, allowCache: true);
-    if (events.isEmpty) {
-      events.add(
-        Event(
-          summary: 'Events not found',
-          location: '',
-          start: DateTime.now(),
-          end: DateTime.now(),
-          description: '${widget.name} has not synced their timetable yet',
-          uid: '',
-        ),
-      );
-      setState(() {
-        _events = events;
-        currentEvent = "Not synced";
-      });
-    } else {
-      setState(() {
-        _events = events;
-        currentEvent = _currentEventLabel(events);
-      });
+  Future<void> _loadBus() async {
+    try {
+      final number =
+          await context.read<BusRepository>().getBusFor(widget.userId);
+      if (mounted) setState(() => bus = number);
+    } catch (_) {
+      if (mounted) setState(() => bus = 'Unavailable');
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final sync = context.watch<SyncCoordinator>();
+    final events =
+        context.read<TimetableRepository>().events(userId: widget.userId);
+    final currentEvent = sync.stale || events.isEmpty
+        ? 'Unavailable'
+        : _currentEventLabel(events);
     return Scaffold(
       appBar: RunshawAppBar(
         title: widget.name,
@@ -204,22 +189,15 @@ class _IndividualFriendPageState extends State<IndividualFriendPage> {
                         maxWidth: 700,
                       ),
                       child: ListView(
-                        children: _events.isEmpty
+                        children: events.isEmpty
                             ? [
                                 const SizedBox(height: 20),
-                                Center(
-                                  child: SizedBox.square(
-                                    dimension: 48,
-                                    child: LoadingIndicator(),
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
                                 const Text(
-                                  "Fetching Events...",
+                                  "No timetable available.",
                                   textAlign: TextAlign.center,
                                 )
                               ]
-                            : _events
+                            : events
                                 .fillGaps()
                                 .sortEvents()
                                 .groupByDay()

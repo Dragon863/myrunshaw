@@ -9,7 +9,7 @@ import 'package:runshaw/pages/onboarding/pages/timetablesync.dart';
 import 'package:runshaw/pages/onboarding/pages/welcome.dart';
 import 'package:runshaw/pages/onboarding/pages/bus.dart';
 import 'package:runshaw/pages/onboarding/pages/name.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
 
 abstract class OnboardingStage {
   Future<bool> onLeaveStage();
@@ -113,7 +113,7 @@ class _OnBoardingPageState extends State<OnBoardingPage> {
           curve: Curves.easeIn,
         );
       } else if (_currentPage == _contents.length - 1 && canContinue) {
-        final api = context.read<BaseAPI>();
+        final api = context.read<ProfileRepository>();
         await api.onboardComplete();
         if (mounted) context.go('/splash');
       }

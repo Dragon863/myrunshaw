@@ -2,7 +2,6 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:crop_your_image/crop_your_image.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:http/http.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:posthog_flutter/posthog_flutter.dart';
@@ -14,8 +13,9 @@ import 'package:runshaw/pages/main/subpages/settings/sections/legal_section.dart
 import 'package:runshaw/pages/main/subpages/settings/sections/other_section.dart';
 import 'package:runshaw/pages/main/subpages/settings/sections/profile_section.dart';
 import 'package:runshaw/pages/main/subpages/settings/sections/theme_section.dart';
-import 'package:runshaw/utils/api.dart';
-import 'package:runshaw/utils/logging.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
+import 'package:runshaw/data/repositories/notification_repository.dart';
+import 'package:runshaw/data/sync/sync_coordinator.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -26,12 +26,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   bool showNotifs = true;
-  bool nameLoaded = false;
-  String name = "Loading...";
-  String email = "Loading...";
   String appVersion = "Loading...";
-  String? profilePicUrl;
-
   @override
   void initState() {
     super.initState();
@@ -40,21 +35,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> fetchPrefs() async {
-    final BaseAPI api = context.read<BaseAPI>();
-    await api.refreshUser(); // Get latest user object from the C# backend
-
-    if (api.currentUser == null) return;
-    if (!mounted) return;
-
-    setState(() {
-      profilePicUrl = api.getPfpUrl(api.currentUser!.id);
-      name =
-          api.currentUser!.name.isEmpty ? "Anonymous" : api.currentUser!.name;
-      nameLoaded = true;
-      email = api.currentUser!.email;
-    });
     try {
-      final preference = await api.getCurrentDeviceNotificationPreference();
+      final preference = await context
+          .read<NotificationRepository>()
+          .getCurrentDeviceNotificationPreference();
       if (mounted) {
         setState(() => showNotifs = preference.busNotificationsEnabled);
       }
@@ -102,12 +86,14 @@ class _SettingsPageState extends State<SettingsPage> {
     if (file == null) return;
 
     final Uint8List bytes = await file.readAsBytes();
+    if (!mounted) return;
     final result = await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => PopupCropPage(imageBytes: bytes),
       ),
     );
 
+    if (!mounted) return;
     if (result.runtimeType == CropSuccess) {
       bool uploading = true;
       showDialog(
@@ -166,35 +152,21 @@ class _SettingsPageState extends State<SettingsPage> {
       // Save bytes to a temporary local file so we can upload it
       final tempFile = File('${Directory.systemTemp.path}/profile_upload.png');
       await tempFile.writeAsBytes(croppedBytes);
+      if (!mounted) return;
 
-      final api = context.read<BaseAPI>();
+      final api = context.read<ProfileRepository>();
 
-      // Hit the C# multipart endpoint!
-      final StreamedResponse uploadResponse = await api.apiMultipart(
-        '/api/users/me/profile-pic',
-        tempFile.path,
-      );
-
-      if (uploadResponse.statusCode == 200) {
-        // Manually trigger a version increment locally so our cache busts instantly
-        api.cachedPfpVersions[api.currentUser!.id] =
-            (api.cachedPfpVersions[api.currentUser!.id] ?? 0) + 1;
-
-        setState(() {
-          profilePicUrl = api.getPfpUrl(api.currentUser!.id);
-        });
+      try {
+        await api.uploadPhoto(tempFile.path);
+        if (!mounted) return;
 
         await Posthog().capture(eventName: 'pfp_updated');
-      } else {
-        final responseBody = await Response.fromStream(uploadResponse);
-        debugLog(responseBody.body, level: 1);
+      } catch (error) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(responseBody.body)),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('$error')));
         }
       }
-
       if (mounted && uploading) {
         Navigator.of(context, rootNavigator: true).pop();
       }
@@ -225,17 +197,25 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
 
-    if (result == true) {
-      final api = context.read<BaseAPI>();
+    if (mounted && result == true) {
+      final api = context.read<ProfileRepository>();
 
-      await api.apiDelete('/api/users/me/profile-pic');
-
-      setState(() => profilePicUrl = null);
+      try {
+        await api.deletePhoto();
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('$error')));
+        }
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final user = context.watch<SyncCoordinator>().data?.me;
+    if (user == null) return const SizedBox.shrink();
+    final profilePicUrl = context.read<ProfileRepository>().getPfpUrl(user.id);
     return Scaffold(
       body: SingleChildScrollView(
         child: Center(
@@ -244,27 +224,20 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Column(
               children: [
                 SettingsProfileSection(
-                  name: name,
-                  nameLoaded: nameLoaded,
-                  email: email,
+                  name: user.name.isEmpty ? "Anonymous" : user.name,
+                  nameLoaded: true,
+                  email: user.email,
                   profilePicUrl: profilePicUrl,
                   onPhotoTap: photoAction,
                   onDeleteTap: deleteAction,
                   onNameChange: (newName) async {
-                    final api = context.read<BaseAPI>();
-                    final response = await api.apiPost(
-                      '/api/users/me/name',
-                      body: {'new_name': newName},
-                    );
-
-                    if (response.statusCode == 200) {
-                      await fetchPrefs();
-                    } else {
+                    final api = context.read<ProfileRepository>();
+                    try {
+                      await api.updateName(newName);
+                    } catch (error) {
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                              content: Text(api.humanResponse(response.body))),
-                        );
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text('$error')));
                       }
                     }
                   },

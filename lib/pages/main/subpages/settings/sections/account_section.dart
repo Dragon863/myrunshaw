@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
 import 'package:runshaw/utils/logging.dart';
 
 class SettingsAccountSection extends StatelessWidget {
@@ -35,7 +35,7 @@ class SettingsAccountSection extends StatelessWidget {
                   ),
                   TextButton(
                     onPressed: () async {
-                      final api = context.read<BaseAPI>();
+                      final api = context.read<ProfileRepository>();
                       try {
                         await api.closeAccount();
                         if (context.mounted) {
@@ -66,9 +66,8 @@ class SettingsAccountSection extends StatelessWidget {
           trailing: const Icon(Icons.logout),
           onTap: () async {
             try {
-              final api = context.read<BaseAPI>();
+              final api = context.read<ProfileRepository>();
               await api.signOut();
-              await Posthog().reset();
               if (context.mounted) {
                 context.go('/splash');
               }

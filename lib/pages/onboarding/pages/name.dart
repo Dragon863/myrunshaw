@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/onboarding/onboarding.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
 import 'package:runshaw/utils/logging.dart';
 
 class OnBoardingNameStage extends StatefulWidget implements OnboardingStage {
@@ -35,7 +35,7 @@ class _OnBoardingNameStageState extends State<OnBoardingNameStage> {
   final TextEditingController controller = TextEditingController();
 
   Future<void> fetchPrefs() async {
-    final BaseAPI api = context.read<BaseAPI>();
+    final ProfileRepository api = context.read<ProfileRepository>();
     final latestUserModel = api.currentUser;
     final String displayName = latestUserModel?.name ?? '';
 
@@ -47,27 +47,12 @@ class _OnBoardingNameStageState extends State<OnBoardingNameStage> {
   }
 
   Future<void> saveName(String name) async {
-    final api = context.read<BaseAPI>();
-    bool fail = false;
-    // if (api.account == null) {
-    //   fail = true;
-    // }
-
+    final api = context.read<ProfileRepository>();
     try {
-      final response = await api.apiPost(
-        '/api/users/me/name',
-        body: {'new_name': name},
-      );
-      if (response.statusCode != 200) {
-        debugLog("Error saving name: ${response.body}", level: 3);
-        fail = true;
-      }
-      fail = false;
+      await api.updateName(name);
     } catch (e) {
       debugLog("Error saving name: $e", level: 3);
-      fail = true;
-    }
-    if (fail) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text("Couldn't save name, please try again later"),

@@ -1,16 +1,21 @@
+import 'package:runshaw/utils/models/api_responses.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:pub_semver/pub_semver.dart';
 import 'package:runshaw/pages/main/subpages/home/inapp/inapp_notice.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/notice_repository.dart';
+import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:runshaw/utils/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io' show Platform;
 
 void checkInAppAlerts(BuildContext context) async {
-  final api = context.read<BaseAPI>();
-  final notices = await api.getInAppNotices();
+  final api = context.read<NoticeRepository>();
+  if (context.read<SyncCoordinator>().stale) return;
+  final notices =
+      await api.getInAppNotices().catchError((_) => <InAppNoticeData>[]);
+  if (!context.mounted) return;
 
   for (final notice in notices) {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -64,6 +69,7 @@ void checkInAppAlerts(BuildContext context) async {
         }
       }
 
+      if (!context.mounted) return;
       await showDialog(
         context: context,
         barrierDismissible: false,

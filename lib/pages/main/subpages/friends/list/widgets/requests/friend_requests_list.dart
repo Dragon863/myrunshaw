@@ -1,99 +1,37 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/main/subpages/friends/list/widgets/requests/friend_req_tile.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/friend_repository.dart';
+import 'package:runshaw/data/sync/sync_coordinator.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
 
-class FriendRequestsList extends StatefulWidget {
+class FriendRequestsList extends StatelessWidget {
   const FriendRequestsList({super.key});
 
   @override
-  State<FriendRequestsList> createState() => _FriendRequestsListState();
-}
-
-class _FriendRequestsListState extends State<FriendRequestsList> {
-  List<Map> requests = [];
-  String profilePicUrl = "";
-  bool _loading = false;
-
-  Future<void> loadFriends() async {
-    if (_loading || !mounted) return;
-    setState(() {
-      _loading = true;
-    });
-    try {
-      // Load friends from API
-      final api = context.read<BaseAPI>();
-      final response = await api.getFriendRequests();
-      for (final friendRequest in response) {
-        final String url =
-            api.getPfpUrl(friendRequest.senderId, isPreview: true);
-        requests.add({
-          "id": friendRequest.senderId,
-          "req_id": friendRequest.id,
-          "pfpUrl": url,
-        });
-      }
-    } finally {
-      _loading = false;
-    }
-    if (!mounted) return;
-    setState(() {}); // Update the UI after loading
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    loadFriends();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final sync = context.watch<SyncCoordinator>();
+    final requests = context.read<FriendRepository>().requests;
+    final profiles = context.read<ProfileRepository>();
     return RefreshIndicator(
       onRefresh: () async {
-        setState(() {
-          requests = [];
-        });
-        await loadFriends();
+        await sync.refresh();
       },
-      child: SingleChildScrollView(
-        child: Column(
-          children: <Widget>[
-            ListView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemBuilder: (context, index) {
-                final friend = requests[index];
-                return FriendRequestTile(
-                  uid: friend["id"],
-                  id: friend["req_id"],
-                  profilePicUrl: friend["pfpUrl"],
-                );
-              },
-              itemCount: requests.length,
-            ),
-            requests.isEmpty ? const SizedBox(height: 12) : const SizedBox(),
-            // Show loading indicator if loading
-            if (_loading)
-              Center(
-                child: Padding(
-                  padding: EdgeInsets.all(8.0),
-                  child: LoadingIndicator(),
-                ),
-              ),
-
-            Center(
-              child: requests.isEmpty && !_loading
-                  ? TextButton(
-                      onPressed: () {
-                        loadFriends();
-                      },
-                      child: const Text("No friend requests, tap to refresh"),
-                    )
-                  : const SizedBox(),
-            ),
-          ],
-        ),
-      ),
+      child:
+          ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+        for (final request in requests)
+          FriendRequestTile(
+            key: ValueKey(request.requestId),
+            uid: request.senderId,
+            name: request.senderName,
+            id: request.requestId,
+            profilePicUrl: profiles.getPfpUrl(request.senderId),
+          ),
+        if (requests.isEmpty)
+          TextButton(
+              onPressed: sync.refresh,
+              child: const Text('No friend requests, tap to refresh')),
+      ]),
     );
   }
 }

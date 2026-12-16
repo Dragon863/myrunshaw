@@ -17,6 +17,21 @@ class SessionManager extends ChangeNotifier {
   final TokenStorage _storage;
   Tokens? _tokens;
   String? get jwt => _tokens?.jwt;
+  // The backend issues sub = studentId. Only used to scope local data.
+  String? get studentId {
+    final token = jwt;
+    if (token == null) return null;
+    try {
+      return _claims(token)['sub'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic> _claims(String token) => jsonDecode(utf8
+          .decode(base64Url.decode(base64Url.normalize(token.split('.')[1]))))
+      as Map<String, dynamic>;
+
   CurrentUser? _user;
   CurrentUser? get user => _user;
   AccountStatus _status = AccountStatus.uninitialized;
@@ -180,9 +195,7 @@ class SessionManager extends ChangeNotifier {
 
   bool _isJwtExpired(String token) {
     try {
-      final payloadStr = utf8
-          .decode(base64Url.decode(base64Url.normalize(token.split(".")[1])));
-      final payload = jsonDecode(payloadStr);
+      final payload = _claims(token);
       final exp = payload["exp"] * 1000;
       // better to refresh a bit early as a precaution (5 minutes before expiry)
       return DateTime.now().millisecondsSinceEpoch > (exp - 300000);

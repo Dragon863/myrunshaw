@@ -8,11 +8,14 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:runshaw/core/auth/token_storage.dart';
 import 'package:runshaw/core/network/api_client.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/core/auth/session_manager.dart';
+import 'package:runshaw/data/services/sync_service.dart';
+import 'package:runshaw/data/sync/snapshot_store.dart';
+import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 String jwt(String prefix) =>
-    '$prefix.${base64Url.encode(utf8.encode('{"exp":4102444800}'))}.sig';
+    '$prefix.${base64Url.encode(utf8.encode('{"exp":4102444800,"sub":"123"}'))}.sig';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,12 +29,10 @@ void main() {
     });
   });
 
-  BaseAPI create(MockClientHandler handler) {
+  ApiClient create(MockClientHandler handler) {
     final client = ApiClient(transport: MockClient(handler));
     addTearDown(client.dispose);
-    final api = BaseAPI(client, BusRepository(BusService(client)));
-    addTearDown(api.dispose);
-    return api;
+    return client;
   }
 
   test('migration preserves the widget token and sign-out clears user state',
@@ -39,22 +40,26 @@ void main() {
     final api = create((request) async {
       expect(request.headers['Authorization'], 'Bearer $original');
       return http.Response(
-          '{"me":{"studentId":"123"},"friends":[],"subscribedBusStatuses":[{"key":"42","value":"0"}]}',
+          '{"me":{"studentId":"123"},"friends":[],"timetables":{},"pendingRequests":[],"subscribedBusStatuses":[{"key":"42","value":"0"}]}',
           200);
     });
-    await api.loadUser();
-    expect(api.status, AccountStatus.authenticated);
-    expect(api.userid, '123');
-    expect(await api.buses.homeBays(allowCache: true), {'42': null});
+    final buses = BusRepository(BusService(api));
+    final sync =
+        SyncCoordinator(api.session, SyncService(api), SnapshotStore(), buses);
+    addTearDown(sync.dispose);
+    await sync.restore();
+    expect(await sync.refresh(), isTrue);
+    expect(api.session.status, AccountStatus.authenticated);
+    expect(api.session.user?.id, '123');
+    expect(await buses.homeBays(allowCache: true), {'42': null});
     expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
     expect(
         await TokenStorage().read(), (jwt: original, refresh: 'old-refresh'));
-    await api.signOut();
+    await api.session.signOut();
     expect(await TokenStorage().read(), isNull);
-    expect(api.cachedFriends, isNull);
-    expect(api.cachedNames, isEmpty);
-    expect(api.userid, isNull);
-    expect(api.status, AccountStatus.unauthenticated);
+    expect(sync.data, isNull);
+    expect(api.session.user?.id, isNull);
+    expect(api.session.status, AccountStatus.unauthenticated);
   });
 
   test('concurrent 401s share one renewal, preserving request bodies',
@@ -82,8 +87,7 @@ void main() {
     });
     await api.session.restore();
     await Future.wait([
-      for (var i = 0; i < 2; i++)
-        api.apiPost('/test', body: {'bus_number': 'A'})
+      for (var i = 0; i < 2; i++) api.post('/test', body: {'bus_number': 'A'})
     ]);
     expect(renewals, 1);
     expect(retries, 2);
@@ -94,7 +98,7 @@ void main() {
     final api = create((r) async =>
         http.Response('', r.url.path.endsWith('/token') ? 503 : 401));
     await api.session.restore();
-    await expectLater(api.apiGet('/test'), throwsException);
+    await expectLater(api.get('/test'), throwsException);
     expect((await TokenStorage().read())?.jwt, original);
   });
 
@@ -103,7 +107,7 @@ void main() {
         ? http.Response('{"error":"invalid_grant"}', 400)
         : http.Response('', 401));
     await api.session.restore();
-    await expectLater(api.apiGet('/test'), throwsA(isA<SessionExpired>()));
+    await expectLater(api.get('/test'), throwsA(isA<SessionExpired>()));
     expect(await TokenStorage().read(), isNull);
   });
 
@@ -112,10 +116,10 @@ void main() {
     final api = create((r) => pending.future);
     await api.session.restore();
     final renewal = api.session.renew(original);
-    await api.signOut();
+    await api.session.signOut();
     pending.complete(http.Response('{"id_token":"id"}', 200));
     await renewal;
     expect(await TokenStorage().read(), isNull);
-    expect(api.jwt, isNull);
+    expect(api.session.jwt, isNull);
   });
 }

@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/main/subpages/friends/list/widgets/list/friend_tile.dart';
-import 'package:runshaw/utils/api.dart';
-import 'package:skeletonizer/skeletonizer.dart';
+import 'package:runshaw/data/repositories/friend_repository.dart';
+import 'package:runshaw/data/sync/sync_coordinator.dart';
+import 'package:runshaw/data/repositories/timetable_repository.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
 
 class FriendsList extends StatefulWidget {
   const FriendsList({super.key});
@@ -13,78 +14,21 @@ class FriendsList extends StatefulWidget {
 }
 
 class _FriendsListState extends State<FriendsList> {
-  List friends = [];
-  final ValueNotifier<bool> inFiveMinutesNotifier = ValueNotifier(false);
+  final inFiveMinutesNotifier = ValueNotifier(false);
   bool freeOnly = false;
-  bool isLoading = true;
-
-  BaseAPI? _api;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final api = context.read<BaseAPI>();
-    if (_api != api) {
-      _api?.removeListener(_onApiUpdate);
-      _api = api;
-      _api?.addListener(_onApiUpdate);
-    }
-  }
-
-  void _onApiUpdate() {
-    if (mounted) {
-      loadFriends(showSkeleton: false);
-    }
-  }
 
   @override
   void dispose() {
-    _api?.removeListener(_onApiUpdate);
     inFiveMinutesNotifier.dispose();
     super.dispose();
   }
 
-  Future<void> loadFriends({bool showSkeleton = true}) async {
-    if (showSkeleton) {
-      setState(() {
-        isLoading = true;
-        friends = List.generate(10, (_) => {"id": "skeleton"});
-      });
-    }
-
-    final api = context.read<BaseAPI>();
-    final response = await api.getFriends();
-
-    final List<Map<String, dynamic>> loadedFriends = [];
-    for (final friendItem in response) {
-      final dynamic uid = friendItem is Map
-          ? (friendItem["userid"] ??
-              friendItem["id"] ??
-              friendItem["studentId"])
-          : friendItem;
-      if (uid != null && uid.toString().isNotEmpty && uid != "skeleton") {
-        loadedFriends.add({
-          "id": uid.toString(),
-        });
-      }
-    }
-
-    if (mounted) {
-      setState(() {
-        friends = loadedFriends;
-        isLoading = false;
-      });
-    }
-  }
-
-  @override
-  void initState() {
-    loadFriends();
-    super.initState();
-  }
-
   @override
   Widget build(BuildContext context) {
+    final sync = context.watch<SyncCoordinator>();
+    final friends = context.read<FriendRepository>().friends;
+    final profiles = context.read<ProfileRepository>();
+    final tables = context.read<TimetableRepository>();
     return Column(
       children: [
         Theme(
@@ -126,40 +70,28 @@ class _FriendsListState extends State<FriendsList> {
         Expanded(
           child: RefreshIndicator(
             onRefresh: () async {
-              await loadFriends();
+              await sync.refresh();
             },
-            child: Skeletonizer(
-              enabled: isLoading,
-              child: ListView.builder(
-                scrollCacheExtent: ScrollCacheExtent.pixels(9999),
-                itemBuilder: (context, index) {
-                  if (friends[index]["id"] == "skeleton") {
-                    return ListTile(
-                      title: Text(
-                        BoneMock.name,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: inFiveMinutesNotifier,
+              builder: (context, inFive, _) {
+                final at =
+                    DateTime.now().add(Duration(minutes: inFive ? 5 : 0));
+                return ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: [
+                    for (final friend in friends)
+                      FriendTile(
+                        key: ValueKey(friend.studentId),
+                        uid: friend.studentId,
+                        name: friend.name,
+                        profilePicUrl: profiles.getPfpUrl(friend.studentId),
+                        availability: tables.availability(friend.studentId, at),
+                        freeOnly: freeOnly,
                       ),
-                      subtitle: Text(BoneMock.words(2)),
-                      leading: const CircleAvatar(),
-                    );
-                  }
-
-                  final BaseAPI api = context.read<BaseAPI>();
-
-                  final friend = friends[index];
-                  final String? friendId = friend["id"]?.toString();
-                  if (friendId == null || friendId.isEmpty) {
-                    return const SizedBox.shrink();
-                  }
-
-                  return FriendTile(
-                    uid: friendId,
-                    profilePicUrl: api.getPfpUrl(friendId, isPreview: true),
-                    freeOnly: freeOnly,
-                    inFiveMinutesNotifier: inFiveMinutesNotifier,
-                  );
-                },
-                itemCount: friends.length,
-              ),
+                  ],
+                );
+              },
             ),
           ),
         ),
