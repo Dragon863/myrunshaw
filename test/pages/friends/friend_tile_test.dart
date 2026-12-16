@@ -1,3 +1,6 @@
+import 'package:runshaw/data/services/bus_service.dart';
+import 'package:runshaw/data/repositories/bus_repository.dart';
+import 'package:runshaw/core/network/api_client.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -7,6 +10,15 @@ import 'package:runshaw/utils/api.dart';
 import 'package:runshaw/utils/models/event.dart';
 
 class FakeBaseAPI extends BaseAPI {
+  factory FakeBaseAPI() {
+    final client = ApiClient();
+    addTearDown(client.dispose);
+    return FakeBaseAPI._(client);
+  }
+
+  FakeBaseAPI._(ApiClient client)
+      : super(client, BusRepository(BusService(client)));
+
   bool delayName = false;
   bool delayEvents = false;
   http.Response? postResponse;

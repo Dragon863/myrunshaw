@@ -15,7 +15,6 @@ void main() {
           BusCard(
             bus: const BusInfo(
               number: '760',
-              status: BusStatus.waiting,
             ),
           ),
         ));
@@ -28,7 +27,6 @@ void main() {
           BusCard(
             bus: const BusInfo(
               number: '760',
-              status: BusStatus.waiting,
             ),
           ),
         ));
@@ -41,7 +39,6 @@ void main() {
           BusCard(
             bus: const BusInfo(
               number: '760',
-              status: BusStatus.waiting,
             ),
           ),
         ));
@@ -54,7 +51,6 @@ void main() {
           BusCard(
             bus: const BusInfo(
               number: '760',
-              status: BusStatus.waiting,
             ),
           ),
         ));
@@ -71,7 +67,6 @@ void main() {
               number: '762',
               bay: 'B2',
               bayColor: Colors.blue,
-              status: BusStatus.arrived,
               arrivedTimeAgo: '3m ago',
             ),
           ),
@@ -87,7 +82,6 @@ void main() {
               number: '762',
               bay: 'B2',
               bayColor: Colors.blue,
-              status: BusStatus.arrived,
               arrivedTimeAgo: '3m ago',
             ),
           ),
@@ -103,7 +97,6 @@ void main() {
               number: '762',
               bay: 'B2',
               bayColor: Colors.blue,
-              status: BusStatus.arrived,
               arrivedTimeAgo: '3m ago',
             ),
           ),
@@ -119,7 +112,6 @@ void main() {
               number: '762',
               bay: 'B2',
               bayColor: Colors.blue,
-              status: BusStatus.arrived,
               arrivedTimeAgo: '2m ago',
             ),
           ),
@@ -139,7 +131,6 @@ void main() {
               number: '760',
               bay: 'A1',
               bayColor: Colors.red,
-              status: BusStatus.arrived,
               arrivedTimeAgo: '1m ago',
             ),
             onTap: () => tapped = true,
@@ -157,7 +148,6 @@ void main() {
           const BusCard(
             bus: BusInfo(
               number: '760',
-              status: BusStatus.waiting,
             ),
           ),
         ));
@@ -177,7 +167,6 @@ void main() {
             number: '760',
             bay: 'C3',
             bayColor: Colors.green,
-            status: BusStatus.arrived,
           ),
           colorAt: (_) => Colors.green,
         ),
@@ -191,7 +180,6 @@ void main() {
         BayBadge(
           bus: const BusInfo(
             number: '760',
-            status: BusStatus.waiting,
           ),
           colorAt: (_) => Colors.grey,
         ),

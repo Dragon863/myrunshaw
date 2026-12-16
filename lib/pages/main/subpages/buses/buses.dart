@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'buses_view_model.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -6,235 +6,59 @@ import 'package:runshaw/pages/main/subpages/buses/bus_list/bus_list.dart';
 import 'package:runshaw/pages/main/subpages/buses/bus_list/individual_bus.dart';
 import 'package:runshaw/pages/main/subpages/buses/bus_widgets.dart';
 import 'package:runshaw/pages/main/subpages/buses/helpers.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/bus_repository.dart';
 import 'package:runshaw/utils/config.dart';
 import 'package:runshaw/utils/theme/theme_provider.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
-class BusesPage extends StatefulWidget {
+class BusesPage extends StatelessWidget {
   const BusesPage({super.key});
 
   @override
-  State<BusesPage> createState() => _BusesPageState();
+  Widget build(BuildContext context) => ChangeNotifierProvider(
+        create: (context) =>
+            BusesViewModel(context.read<BusRepository>())..start(),
+        child: const _BusMap(),
+      );
 }
 
-class _BusesPageState extends State<BusesPage> {
-  bool loading = true;
-  List<Widget> busPins = [];
-  List<Widget> arrivalCardContents = [];
-  Timer? timer;
-  bool _isInitialLoad = true;
-  String arrivalText = "";
+class _BusMap extends StatelessWidget {
+  const _BusMap();
 
-  Future<void> loadData({bool showLoading = true}) async {
-    if (!mounted) return;
+  Widget _pin(String bay, Color busColor) {
+    final position = calculatePosition(bay);
+    final xPercentage = position[0];
+    final yPercentage = position[1];
 
-    if (showLoading) {
-      setState(() {
-        loading = true;
-        busPins = [];
-        arrivalCardContents = [
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: LoadingIndicator(),
-          )
-        ];
-      });
-    }
-
-    int index = 0;
-
-    final api = context.read<BaseAPI>();
-    final List<String> allBusesList = await api.getAllSubscribedBuses();
-
-    allBusesList.sort(
-      (a, b) => int.parse(a.replaceAll(RegExp(r'[A-Z]'), "")).compareTo(
-        int.parse(b.replaceAll(RegExp(r'[A-Z]'), "")),
+    return Positioned.fill(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return Padding(
+            padding: EdgeInsets.only(
+              top: constraints.biggest.height * yPercentage,
+              bottom: constraints.biggest.height * (1 - yPercentage),
+              left:
+                  xPercentage > 0 ? constraints.biggest.width * xPercentage : 0,
+              right: xPercentage < 0
+                  ? constraints.biggest.width * -xPercentage
+                  : 0,
+            ),
+            child: Icon(
+              Icons.location_pin,
+              size: constraints.biggest.height * 0.15,
+              color: busColor,
+            ),
+          );
+        },
       ),
     );
-
-    final List<Color> colors = MyRunshawConfig.busBayColors;
-    Map<String, String?> busBays = {};
-    final busArrivals = await api.getBusArrivals();
-    for (var bus in busArrivals) {
-      busBays[bus.id] = bus.bay;
-      // turn busBays into a map like { "760": "A1", "762": "B2" }
-    }
-
-    List<Widget> pins = [];
-    List<Widget> newArrivalCardContents = [];
-
-    if (!mounted) return;
-
-    if (allBusesList.isEmpty) {
-      if (!mounted) return;
-      setState(() {
-        arrivalCardContents = [
-          SizedBox(height: 6),
-          RichText(
-            textAlign: TextAlign.center,
-            text: TextSpan(
-              text: 'Use the ',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.normal,
-                color: Theme.of(context).colorScheme.onPrimaryContainer,
-              ),
-              children: [
-                TextSpan(
-                  text: 'settings',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.red,
-                  ),
-                ),
-                TextSpan(
-                  text: ' to add a bus!',
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.onPrimaryContainer),
-                ),
-              ],
-            ),
-          ),
-        ];
-        busPins = [];
-        loading = false;
-      });
-      return;
-    }
-
-    busBays.forEach((String bus, String? bay) {
-      if (!allBusesList.contains(bus)) {
-        return;
-      }
-      final busColor = colors[index % colors.length];
-
-      if (bay != null && bay != "RSP_NYA" && bay != "RSP_UNK" && bay != "0") {
-        newArrivalCardContents.add(
-          BusCard(
-            bus: BusInfo(
-              number: bus,
-              bay: bay,
-              bayColor: busColor,
-              status: BusStatus.arrived,
-              arrivedTimeAgo: timeago.format(
-                busArrivals
-                        .firstWhere((element) => element.id == bus)
-                        .arrivalTime ??
-                    DateTime.now(),
-              ),
-            ),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => IndividualBusPage(
-                    busNumber: bus,
-                    bay: bay,
-                    color: busColor,
-                  ),
-                ),
-              );
-            },
-          ),
-        );
-
-        final position = calculatePosition(bay);
-        final xPercentage = position[0];
-        final yPercentage = position[1];
-
-        pins.add(
-          Positioned.fill(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return Padding(
-                  padding: EdgeInsets.only(
-                    top: constraints.biggest.height * yPercentage,
-                    bottom: constraints.biggest.height * (1 - yPercentage),
-                    left: xPercentage > 0
-                        ? constraints.biggest.width * xPercentage
-                        : 0,
-                    right: xPercentage < 0
-                        ? constraints.biggest.width * -xPercentage
-                        : 0,
-                  ),
-                  child: Icon(
-                    Icons.location_pin,
-                    size: constraints.biggest.height * 0.15,
-                    color: busColor,
-                  ),
-                );
-              },
-            ),
-          ),
-        );
-      } else {
-        newArrivalCardContents.add(
-          BusCard(
-            bus: BusInfo(
-              number: bus,
-              bay: bay ?? "...",
-              bayColor: busColor,
-              status: BusStatus.waiting,
-            ),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => IndividualBusPage(
-                    busNumber: bus,
-                    bay: bay ?? "...",
-                    color: busColor,
-                  ),
-                ),
-              );
-            },
-          ),
-        );
-      }
-      index++;
-    });
-
-    final String totalBuses = busBays.length.toString();
-    final String totalArrived =
-        busBays.values.where((bay) => bay != "0").length.toString();
-
-    if (!mounted) return;
-    setState(() {
-      busPins = pins;
-      arrivalCardContents = newArrivalCardContents;
-      arrivalText = "$totalArrived/$totalBuses arrived";
-      loading = false;
-    });
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    timer = Timer.periodic(
-      const Duration(seconds: 10),
-      (Timer t) => loadData(showLoading: false),
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_isInitialLoad) {
-      loadData();
-      _isInitialLoad = false;
-    }
-  }
-
-  @override
-  void dispose() {
-    timer?.cancel();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final vm = context.watch<BusesViewModel>();
+    final colors = MyRunshawConfig.busBayColors;
+    final arrivalText = '${vm.arrivedCount}/${vm.arrivals.length} arrived';
     return Scaffold(
       body: SingleChildScrollView(
         child: Center(
@@ -258,13 +82,44 @@ class _BusesPageState extends State<BusesPage> {
                             width: double.infinity,
                             fit: BoxFit.cover,
                           ),
-                    ...busPins,
+                    for (final (i, bus) in vm.subscribed.indexed)
+                      if (bus.bay case final String bay)
+                        if (RegExp(r'^(?:[ABC][0-9]+|T[123])$').hasMatch(bay))
+                          _pin(bay, colors[i % colors.length]),
                   ],
                 ),
                 const SizedBox(height: 12),
-                ...arrivalCardContents,
+                if (vm.loading)
+                  const Padding(
+                      padding: EdgeInsets.all(8), child: LoadingIndicator()),
+                if (vm.failed)
+                  Text(vm.arrivals.isEmpty
+                      ? 'Could not load bus arrivals. Tap refresh to retry.'
+                      : 'Refresh failed. Showing previous arrivals.'),
+                if (!vm.loading && !vm.failed && vm.subscribed.isEmpty)
+                  const Text('Use the settings to add a bus!',
+                      style: TextStyle(fontSize: 24)),
+                for (final (i, bus) in vm.subscribed.indexed)
+                  BusCard(
+                    bus: BusInfo(
+                      number: bus.id,
+                      bay: bus.bay,
+                      bayColor: colors[i % colors.length],
+                      arrivedTimeAgo: bus.arrivalTime == null
+                          ? null
+                          : timeago.format(bus.arrivalTime!),
+                    ),
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => IndividualBusPage(
+                              busNumber: bus.id,
+                              bay: bus.bay,
+                              color: colors[i % colors.length]),
+                        )),
+                  ),
                 const SizedBox(height: 6),
-                if (arrivalText != "")
+                if (vm.arrivals.isNotEmpty)
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -282,7 +137,9 @@ class _BusesPageState extends State<BusesPage> {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => const BusListPage(),
+                              builder: (context) =>
+                                  ChangeNotifierProvider.value(
+                                      value: vm, child: const BusListPage()),
                             ),
                           );
                         },
@@ -309,7 +166,7 @@ class _BusesPageState extends State<BusesPage> {
         ),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: loadData,
+        onPressed: vm.refresh,
         child: const Icon(Icons.refresh),
       ),
     );

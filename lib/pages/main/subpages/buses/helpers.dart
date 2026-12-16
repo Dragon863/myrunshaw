@@ -8,14 +8,13 @@ enum BusStatus {
 class BusInfo {
   const BusInfo({
     required this.number,
-    required this.status,
     this.bay,
     this.arrivedTimeAgo,
     this.bayColor,
   });
 
   final String number;
-  final BusStatus status;
+  BusStatus get status => bay == null ? BusStatus.waiting : BusStatus.arrived;
 
   final String? bay;
 

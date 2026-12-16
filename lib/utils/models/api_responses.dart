@@ -1,4 +1,4 @@
-/// Typed models for backend responses. Parsers accept the current snake_case fields 
+/// Typed models for backend responses. Parsers accept the current snake_case fields
 /// and camelCase aliases in case the serialiser changes in the future
 class BusArrival {
   const BusArrival({
@@ -9,13 +9,23 @@ class BusArrival {
   });
 
   final String id;
+
+  /// null is the sole representation of a waiting bus in the app.
   final String? bay;
+
+  static String? parseBay(Object? value) {
+    if (value is! String || value.isEmpty) {
+      throw const FormatException('Missing bus bay');
+    }
+    return value == '0' ? null : value;
+  }
+
   final DateTime? arrivalTime;
   final String? routeMap;
 
   factory BusArrival.fromJson(Map<String, dynamic> json) => BusArrival(
-        id: _read(json, 'bus_id', 'busId')?.toString() ?? '',
-        bay: _read(json, 'bus_bay', 'busBay')?.toString(),
+        id: json['bus_id'] as String,
+        bay: parseBay(json['bus_bay']),
         arrivalTime: DateTime.tryParse(
           _read(json, 'arrival_time', 'arrivalTime')?.toString() ?? '',
         ),

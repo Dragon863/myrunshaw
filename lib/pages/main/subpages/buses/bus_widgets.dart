@@ -20,7 +20,7 @@ class BusCard extends StatelessWidget {
   String get _subtitle {
     if (bus.status == BusStatus.waiting) return 'Not arrived yet';
     final timeAgo = bus.arrivedTimeAgo;
-    return 'Arrived $timeAgo';
+    return timeAgo == null ? 'Arrived' : 'Arrived $timeAgo';
   }
 
   @override
@@ -140,9 +140,8 @@ class BayBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool isWaiting = bus.status == BusStatus.waiting;
     final Color bg = colorAt(0);
-    final String label = isWaiting ? '...' : (bus.bay ?? '?');
+    final String label = bus.bay ?? '...';
 
     return Container(
       constraints: const BoxConstraints(minWidth: 61, minHeight: 34),

@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:http/retry.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:runshaw/core/auth/token_storage.dart';
 import 'package:runshaw/utils/config.dart';
 import 'package:runshaw/utils/http/http_client_factory.dart'
     if (dart.library.js_interop) 'package:runshaw/utils/http/http_client_factory_web.dart'
@@ -183,10 +183,7 @@ class RunshawPayWidgetSync {
   }
 
   static Future<String?> _fetchRunshawPayBalance() async {
-    // grab the JWT from SharedPreferences instead of Appwrite!
-    final prefs = await SharedPreferences.getInstance();
-    final jwt = prefs.getString('jwt_token');
-
+    final jwt = (await TokenStorage().read())?.jwt;
     if (jwt == null) {
       debugLog('Cannot fetch balance for widget: No JWT found in storage.',
           level: 2);

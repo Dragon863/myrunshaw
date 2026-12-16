@@ -1,3 +1,4 @@
+import 'package:runshaw/data/repositories/bus_repository.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -42,7 +43,8 @@ class _IndividualFriendPageState extends State<IndividualFriendPage> {
 
   Future<void> _refresh() async {
     final BaseAPI api = context.read<BaseAPI>();
-    final busNumber = await api.getBusFor(widget.userId);
+    final busNumber =
+        await context.read<BusRepository>().getBusFor(widget.userId);
 
     if (!mounted) return;
     setState(() {

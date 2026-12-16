@@ -1,3 +1,4 @@
+import 'package:runshaw/data/repositories/bus_repository.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:runshaw/pages/main/subpages/friends/individual/helpers.dart';
@@ -47,7 +48,8 @@ class HomeController extends ChangeNotifier {
   List<BusBayInfo> busBayInfos = [];
   List<FreeFriendInfo> freeFriendsData = [];
 
-  HomeController(this.api);
+  final BusRepository buses;
+  HomeController(this.api, this.buses);
 
   @override
   void dispose() {
@@ -145,35 +147,21 @@ class HomeController extends ChangeNotifier {
                 : next.description!.replaceAll("Teacher: ", "");
       }
 
-      final List<String> extraBuses = await api.getAllSubscribedBuses();
-
-      extraBuses.sort(
-        (a, b) => int.parse(a.replaceAll(RegExp(r'[A-Z]'), ""))
-            .compareTo(int.parse(b.replaceAll(RegExp(r'[A-Z]'), ""))),
-      );
-
-      final List<Color> colors = MyRunshawConfig.busBayColors;
-      final busBays = await api.getBusBays();
-      final List<BusBayInfo> newBusBayInfos = [];
-
-      for (var i = 0; i < extraBuses.length; i++) {
-        final bus = extraBuses[i];
-        final bay = busBays[bus];
-
-        if (bay != "RSP_NYA" &&
-            bay != null &&
-            bay != "0" &&
-            (DateTime.now().hour < 17 || kDebugMode)) {
-          newBusBayInfos.add(
-            BusBayInfo(
-              busNumber: bus,
-              bay: bay,
-              color: colors[i % colors.length],
-            ),
-          );
-        }
+      try {
+        final bays = await buses.homeBays(allowCache: allowCache);
+        final ids = bays.keys.toList()..sort();
+        final colors = MyRunshawConfig.busBayColors;
+        busBayInfos = [
+          if (DateTime.now().hour < 17 || kDebugMode)
+            for (final (i, id) in ids.indexed)
+              if (bays[id] case final String bay)
+                BusBayInfo(
+                    busNumber: id, bay: bay, color: colors[i % colors.length]),
+        ];
+      } catch (e) {
+        busBayInfos = [];
+        debugLog('Failed to refresh bus bays: $e');
       }
-      busBayInfos = newBusBayInfos;
 
       final List friends = api.cachedFriends ?? [];
       final List<FreeFriendInfo> newFreeFriends = [];

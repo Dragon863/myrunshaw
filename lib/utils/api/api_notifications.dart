@@ -63,6 +63,12 @@ class CurrentDeviceNotificationPreference {
 mixin ApiNotifications on ApiCore {
   StreamSubscription<String>? _tokenRefreshSubscription;
 
+  @override
+  void dispose() {
+    _tokenRefreshSubscription?.cancel();
+    super.dispose();
+  }
+
   /// Registers this installation and replaces its token when FCM rotates it.
   Future<void> registerCurrentDeviceForNotifications() async {
     if (kIsWeb || !(Platform.isAndroid || Platform.isIOS) || jwt == null) {

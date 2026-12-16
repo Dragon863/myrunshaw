@@ -1,3 +1,4 @@
+import 'api_responses.dart';
 import 'dart:convert';
 
 import 'package:runshaw/utils/models/current_user.dart';
@@ -16,7 +17,7 @@ class SyncResponse {
   final CurrentUser me;
   final List<SyncFriend> friends;
   final List<SyncFriendRequest> pendingRequests;
-  final Map<String, String> subscribedBusStatuses;
+  final Map<String, String?> subscribedBusStatuses;
   final Map<String, TimetableDocument> timetables;
 
   factory SyncResponse.fromJson(Map<String, dynamic> json) {
@@ -48,7 +49,7 @@ class SyncResponse {
               final jsonEntry = _asJsonMap(entry);
               return MapEntry(
                 (jsonEntry['key'] ?? jsonEntry['Key'])?.toString() ?? '',
-                (jsonEntry['value'] ?? jsonEntry['Value'])?.toString() ?? '',
+                BusArrival.parseBay(jsonEntry['value']),
               );
             }))
           : const {},

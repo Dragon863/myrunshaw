@@ -1,3 +1,6 @@
+import 'package:runshaw/core/network/api_client.dart';
+import 'package:runshaw/data/services/bus_service.dart';
+import 'package:runshaw/data/repositories/bus_repository.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -55,7 +58,18 @@ void main() async {
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: ((context) => BaseAPI())),
+        Provider<ApiClient>(
+          create: (_) => ApiClient(),
+          dispose: (_, client) => client.dispose(),
+        ),
+        Provider(create: (context) => BusService(context.read<ApiClient>())),
+        Provider(
+            create: (context) => BusRepository(context.read<BusService>())),
+        ChangeNotifierProvider(
+            create: (context) => BaseAPI(
+                  context.read<ApiClient>(),
+                  context.read<BusRepository>(),
+                )),
         ChangeNotifierProvider.value(value: themeProvider),
       ],
       child: BaseApp(

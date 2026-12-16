@@ -1,3 +1,4 @@
+import 'package:runshaw/data/repositories/bus_repository.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -28,7 +29,8 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _controller = HomeController(context.read<BaseAPI>());
+    _controller =
+        HomeController(context.read<BaseAPI>(), context.read<BusRepository>());
     _controller.addListener(_rebuild);
     _controller.init().then((_) {
       if (mounted) checkInAppAlerts(context);
