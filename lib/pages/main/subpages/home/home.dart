@@ -31,7 +31,6 @@ class _HomePageState extends State<HomePage> {
   late Future<List<BusBayInfo>> _busCards;
   Timer? _eventTimer;
 
-
   @override
   void dispose() {
     _eventTimer?.cancel();
@@ -445,7 +444,6 @@ class _HomePageState extends State<HomePage> {
                         dense: true,
                         todayOnly: true,
                       ),
-                    const SizedBox(height: 88),
                   ],
                 ),
               ),

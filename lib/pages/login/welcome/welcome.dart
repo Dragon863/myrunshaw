@@ -17,6 +17,13 @@ class _WelcomeLoginPageState extends State<WelcomeLoginPage> {
   int _logoTapCount = 0;
 
   @override
+  void didChangeDependencies() {
+    // prevent flicker on first load
+    precacheImage(const AssetImage('assets/img/welcome-header.png'), context);
+    super.didChangeDependencies();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: Padding(
