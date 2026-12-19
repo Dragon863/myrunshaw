@@ -43,26 +43,33 @@ class SyncResponse {
         json['timetables'] is! Map) {
       throw const FormatException('Incomplete account sync');
     }
+
     final me = CurrentUser.fromJson(_asJsonMap(json['me']));
     final friends = List<SyncFriend>.unmodifiable(
       (json['friends'] as List).map((f) => SyncFriend.fromJson(_asJsonMap(f))),
     );
     final allowed = {me.id, for (final friend in friends) friend.studentId};
     final tables = _asJsonMap(json['timetables']);
+
     return SyncResponse(
       me: me,
       friends: friends,
-      pendingRequests: List.unmodifiable((json['pendingRequests'] as List)
-          .map((r) => SyncFriendRequest.fromJson(_asJsonMap(r)))),
+      pendingRequests: List.unmodifiable(
+        (json['pendingRequests'] as List).map(
+          (r) => SyncFriendRequest.fromJson(_asJsonMap(r)),
+        ),
+      ),
       subscribedBusStatuses: Map.unmodifiable({
         for (final entry in json['subscribedBusStatuses'] as List)
           entry['key'] as String: BusArrival.parseBay(entry['value']),
       }),
-      timetables: Map.unmodifiable({
-        for (final id in allowed)
-          if (tables.containsKey(id))
-            id: TimetableDocument.fromJsonValue(tables[id]),
-      }),
+      timetables: Map.unmodifiable(
+        {
+          for (final id in allowed)
+            if (tables.containsKey(id))
+              id: TimetableDocument.fromJsonValue(tables[id]),
+        },
+      ),
     );
   }
 }
@@ -132,8 +139,7 @@ class TimetableDocument {
       try {
         events.add(Event.fromTimetableJson(_asJsonMap(item)));
       } on FormatException {
-        // Ignore malformed rows as the previous parser did by failing to
-        // construct a usable timetable response.
+        // when a row is malformed, we ignore it
       }
     }
     return TimetableDocument(events: List.unmodifiable(events));

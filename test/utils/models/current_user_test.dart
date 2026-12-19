@@ -5,7 +5,7 @@ void main() {
   group('CurrentUser.fromJson', () {
     test('parses all fields correctly from a complete JSON object', () {
       final json = {
-        'studentId': 'stu12345',
+        'studentId': 'TES12312345',
         'name': 'Jane Smith',
         'profilePicVersion': 3,
         'hasTimetableLinked': true,
@@ -13,7 +13,7 @@ void main() {
 
       final user = CurrentUser.fromJson(json);
 
-      expect(user.id, equals('stu12345'));
+      expect(user.id, equals('TES12312345'));
       expect(user.name, equals('Jane Smith'));
       expect(user.profilePicVersion, equals(3));
       expect(user.hasTimetableLinked, isTrue);
@@ -26,19 +26,19 @@ void main() {
     });
 
     test('falls back to empty string when name is missing', () {
-      final json = {'studentId': 'abc'};
+      final json = {'studentId': 'TES12312312'};
       final user = CurrentUser.fromJson(json);
       expect(user.name, equals(''));
     });
 
     test('falls back to 0 when profilePicVersion is missing', () {
-      final json = {'studentId': 'abc', 'name': 'Test'};
+      final json = {'studentId': 'TES12312312', 'name': 'Test'};
       final user = CurrentUser.fromJson(json);
       expect(user.profilePicVersion, equals(0));
     });
 
     test('falls back to false when hasTimetableLinked is missing', () {
-      final json = {'studentId': 'abc', 'name': 'Test'};
+      final json = {'studentId': 'TES12312312', 'name': 'Test'};
       final user = CurrentUser.fromJson(json);
       expect(user.hasTimetableLinked, isFalse);
     });
@@ -57,7 +57,7 @@ void main() {
 
     setUp(() {
       user = CurrentUser(
-        id: 'stu99999',
+        id: 'TES99999999',
         name: 'Alex Jones',
         profilePicVersion: 1,
         hasTimetableLinked: false,
@@ -69,8 +69,7 @@ void main() {
     });
 
     test('email getter builds the expected address from id', () {
-      expect(user.email, equals('stu99999@student.runshaw.ac.uk'));
+      expect(user.email, equals('TES99999999@student.runshaw.ac.uk'));
     });
   });
 }
-

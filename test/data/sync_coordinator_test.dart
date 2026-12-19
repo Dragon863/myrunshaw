@@ -22,18 +22,18 @@ String token(String id) => 'a.${base64Url.encode(utf8.encode(jsonEncode({
 
 http.Response payload([String name = 'Alex']) => http.Response(
     jsonEncode({
-      'me': {'studentId': '123', 'name': name},
+      'me': {'studentId': 'TES12312312', 'name': name},
       'friends': [
-        {'studentId': '456', 'name': 'Wren'}
+        {'studentId': 'TES45645645', 'name': 'Wren'}
       ],
       'pendingRequests': [
-        {'requestId': 1, 'senderId': '789', 'senderName': 'Sam'}
+        {'requestId': 1, 'senderId': 'TES78978978', 'senderName': 'Sam'}
       ],
       'subscribedBusStatuses': [
         {'key': '42', 'value': 'A1'}
       ],
       'timetables': {
-        for (final id in ['123', '456'])
+        for (final id in ['TES12312312', 'TES45645645'])
           id: {
             'data': [
               {
@@ -52,7 +52,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({});
-    await TokenStorage().write((jwt: token('123'), refresh: null));
+    await TokenStorage().write((jwt: token('TES12312312'), refresh: null));
   });
 
   Future<({ApiClient client, SyncCoordinator sync})> start(
@@ -66,8 +66,101 @@ void main() {
     return (client: client, sync: sync);
   }
 
-  test(
-      'a cold offline restart restores the matching account, never a live availability',
+  test('debug offline blocks API calls, ignores late sync and reconnects',
+      () async {
+    final pending = Completer<http.Response>();
+    final entered = Completer<void>();
+    var calls = 0;
+    final app = await start((_) async {
+      if (++calls == 2) {
+        entered.complete();
+        return pending.future;
+      }
+      return payload('Sync $calls');
+    });
+    await app.sync.refresh();
+    final lateSync = app.sync.refresh();
+    await entered.future;
+    await app.sync.setDebugOffline(true);
+    pending.complete(payload('Late'));
+    expect(await lateSync, isFalse);
+    expect(await app.sync.refresh(), isFalse);
+    await expectLater(
+        app.client.post('/test'), throwsA(isA<http.ClientException>()));
+    expect(calls, 2);
+    expect(app.sync.stale, isTrue);
+    expect(app.sync.data?.me.name, 'Sync 1');
+
+    await app.sync.setDebugOffline(false);
+    expect(app.sync.stale, isFalse);
+    expect(app.sync.data?.me.name, 'Sync 3');
+  });
+
+  testWidgets('startup waits for a fast refresh before showing saved data',
+      (tester) async {
+    await SnapshotStore().write((
+      savedAt: DateTime.now(),
+      data: jsonDecode(payload().body) as Map<String, dynamic>
+    ));
+    final response = Completer<http.Response>();
+    final app = await start((_) => response.future);
+    var ready = false;
+    final startup = app.sync.refreshForStartup().then((_) => ready = true);
+    await tester.pump(const Duration(seconds: 1));
+    expect(ready, isFalse);
+    response.complete(payload('Updated'));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(ready, isTrue);
+    await startup;
+    expect(app.sync.stale, isFalse);
+    expect(app.sync.data!.me.name, 'Updated');
+  });
+
+  testWidgets('startup falls back at five seconds and reuses the pending sync',
+      (tester) async {
+    await SnapshotStore().write((
+      savedAt: DateTime.now(),
+      data: jsonDecode(payload().body) as Map<String, dynamic>
+    ));
+    final response = Completer<http.Response>();
+    var calls = 0;
+    final app = await start((_) {
+      calls++;
+      return response.future;
+    });
+    var ready = false;
+    app.sync.refreshForStartup().then((_) => ready = true);
+    await tester.pump(const Duration(milliseconds: 4999));
+    expect(ready, isFalse);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(ready, isTrue);
+    expect(app.sync.data!.me.name, 'Alex');
+    expect(app.sync.stale, isTrue);
+    expect(app.sync.refreshing, isTrue);
+    final retry = app.sync.refresh();
+    response.complete(payload('Updated'));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(await retry, isTrue);
+    expect(app.sync.stale, isFalse);
+    expect(app.sync.data!.me.name, 'Updated');
+    expect(calls, 1);
+  });
+
+  testWidgets('startup keeps waiting when no saved account is available',
+      (tester) async {
+    final response = Completer<http.Response>();
+    final app = await start((_) => response.future);
+    var ready = false;
+    app.sync.refreshForStartup().then((_) => ready = true);
+    await tester.pump(const Duration(seconds: 6));
+    expect(ready, isFalse);
+    response.complete(payload());
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(ready, isTrue);
+    expect(app.sync.stale, isFalse);
+  });
+
+  test('offline availability uses only the matching account’s saved timetable',
       () async {
     final first = await start((_) async => payload());
     expect(await first.sync.refresh(), isTrue);
@@ -75,13 +168,20 @@ void main() {
     final tables = TimetableRepository(second.client, second.sync);
     expect(second.sync.stale, isTrue);
     expect(second.sync.savedAt, first.sync.savedAt);
-    expect(tables.events(includeAll: true).single.summary, 'Class 123');
-    expect(tables.events(userId: '456', includeAll: true).single.summary,
-        'Class 456');
-    expect(tables.availability('456', DateTime(2031, 1, 1, 8)), isNull);
+    expect(tables.events(includeAll: true).single.summary, 'Class TES12312312');
+    expect(
+        tables.events(userId: 'TES45645645', includeAll: true).single.summary,
+        'Class TES45645645');
+    expect(tables.availability('TES45645645', DateTime(2031, 1, 1, 8))?.free,
+        isTrue);
     expect(await second.sync.refresh(), isFalse);
+    expect(tables.availability('TES45645645', DateTime(2031, 1, 1, 9)),
+        (free: false, lesson: 'Class TES45645645'));
+    expect(
+        tables.availability('TES45645645', DateTime(2031, 1, 1, 10)), isNull);
+    expect(tables.availability('TES78978978', DateTime(2031, 1, 1, 9)), isNull);
     expect(second.sync.data?.me.name, 'Alex');
-    await TokenStorage().write((jwt: token('other'), refresh: null));
+    await TokenStorage().write((jwt: token('TES22222222'), refresh: null));
     final third = await start((_) async => payload());
     expect(third.sync.data, isNull);
     expect(await third.sync.refresh(), isFalse);
@@ -98,9 +198,11 @@ void main() {
     await Future.wait([app.sync.refresh(), app.sync.refresh()]);
     expect(calls, 1);
     final tables = TimetableRepository(app.client, app.sync);
-    expect(tables.availability('456', DateTime(2031, 1, 1, 8))?.free, isTrue);
-    expect(tables.availability('456', DateTime(2031, 1, 1, 9))?.free, isFalse);
-    expect(tables.availability('789', DateTime(2031, 1, 1, 9)), isNull);
+    expect(tables.availability('TES45645645', DateTime(2031, 1, 1, 8))?.free,
+        isTrue);
+    expect(tables.availability('TES45645645', DateTime(2031, 1, 1, 9))?.free,
+        isFalse);
+    expect(tables.availability('TES78978978', DateTime(2031, 1, 1, 9)), isNull);
     expect(app.sync.data!.pendingRequests.single.senderName, 'Sam');
   });
 
@@ -121,7 +223,7 @@ void main() {
     pending.complete(payload('Outdated'));
     expect(await refresh, isFalse);
     expect(app.sync.data, isNull);
-    expect(await SnapshotStore().read('123'), isNull);
+    expect(await SnapshotStore().read('TES12312312'), isNull);
   });
 
   test('a pre-mutation request cannot overwrite the post-mutation snapshot',
@@ -148,8 +250,8 @@ void main() {
         : http.Response('{"error":"User not found"}', 404));
     await app.sync.refresh();
     final friends = FriendRepository(app.client, app.sync);
-    expect(await friends.sendFriendRequest('missing'), 'User not found');
-    expect(friends.friends.single.studentId, '456');
+    expect(await friends.sendFriendRequest('TES40440440'), 'User not found');
+    expect(friends.friends.single.studentId, 'TES45645645');
   });
 
   test('unfriending removes cached access even when the subsequent sync fails',
@@ -163,22 +265,23 @@ void main() {
       return called ? http.Response('', 503) : payload();
     });
     await app.sync.refresh();
-    await FriendRepository(app.client, app.sync).blockUser('456');
+    await FriendRepository(app.client, app.sync).blockUser('TES45645645');
     expect(app.sync.data!.friends, isEmpty);
-    expect(app.sync.data!.timetables.containsKey('456'), isFalse);
-    expect(await SnapshotStore().read('123'), isNull);
+    expect(app.sync.data!.timetables.containsKey('TES45645645'), isFalse);
+    expect(await SnapshotStore().read('TES12312312'), isNull);
   });
 
   test('partial success payload does not overwrite saved timetables', () async {
     var calls = 0;
     final app = await start((_) async => ++calls == 1
         ? payload()
-        : http.Response('{"me":{"studentId":"123"}}', 200));
+        : http.Response('{"me":{"studentId":"TES12312312"}}', 200));
     await app.sync.refresh();
     expect(await app.sync.refresh(), isFalse);
     expect(app.sync.stale, isTrue);
-    expect(
-        app.sync.data!.timetables['123']!.events.single.summary, 'Class 123');
-    expect((await SnapshotStore().read('123'))!.data['friends'], isNotEmpty);
+    expect(app.sync.data!.timetables['TES12312312']!.events.single.summary,
+        'Class TES12312312');
+    expect((await SnapshotStore().read('TES12312312'))!.data['friends'],
+        isNotEmpty);
   });
 }

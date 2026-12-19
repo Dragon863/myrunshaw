@@ -28,7 +28,7 @@ void main() {
       if (request.url.path == '/api/notices') return http.Response('[]', 200);
       return http.Response(
           jsonEncode({
-            'me': {'studentId': '123', 'name': name},
+            'me': {'studentId': 'TES12312312', 'name': name},
             'friends': [],
             'pendingRequests': [],
             'timetables': {},

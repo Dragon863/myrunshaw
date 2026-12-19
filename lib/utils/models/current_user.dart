@@ -4,10 +4,8 @@ class CurrentUser {
   final int profilePicVersion;
   final bool hasTimetableLinked;
 
-  // Appwrite compatibility getters
   String get $id => id;
-  String get email =>
-      "$id@student.runshaw.ac.uk"; // Dynamically generated email
+  String get email => "$id@student.runshaw.ac.uk";
 
   CurrentUser({
     required this.id,

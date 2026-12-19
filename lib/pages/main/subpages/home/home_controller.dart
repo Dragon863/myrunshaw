@@ -1,6 +1,7 @@
 import 'package:runshaw/data/repositories/bus_repository.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:timeago/timeago.dart' as timeago;
 import 'package:runshaw/pages/main/subpages/timetable/widgets/extensions.dart';
 import 'package:runshaw/data/repositories/profile_repository.dart';
 import 'package:runshaw/data/sync/sync_coordinator.dart';
@@ -8,6 +9,7 @@ import 'package:runshaw/data/repositories/friend_repository.dart';
 import 'package:runshaw/data/repositories/timetable_repository.dart';
 import 'package:runshaw/utils/config.dart';
 import 'package:runshaw/utils/models/event.dart';
+import 'package:runshaw/utils/models/event_category.dart';
 
 class BusBayInfo {
   final String busNumber;
@@ -65,6 +67,12 @@ class HomeController {
         ? '$description in ${event.location}'
         : description;
   }
+
+  String get timeUntilNext => timeago.format(next?.start ?? DateTime.now(),
+      locale: 'en_short', allowFromNow: true);
+
+  Color get nextLessonColor =>
+      next == null ? Colors.green : categoriseEvent(next!).color;
 
   List<FreeFriendInfo> get freeFriendsData {
     final now = DateTime.now();

@@ -4,6 +4,7 @@ import 'package:runshaw/pages/main/subpages/friends/list/widgets/requests/friend
 import 'package:runshaw/data/repositories/friend_repository.dart';
 import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:runshaw/data/repositories/profile_repository.dart';
+import 'package:runshaw/utils/widgets/loading_refresh_indicator.dart';
 
 class FriendRequestsList extends StatelessWidget {
   const FriendRequestsList({super.key});
@@ -13,7 +14,7 @@ class FriendRequestsList extends StatelessWidget {
     final sync = context.watch<SyncCoordinator>();
     final requests = context.read<FriendRepository>().requests;
     final profiles = context.read<ProfileRepository>();
-    return RefreshIndicator(
+    return LoadingRefreshIndicator(
       onRefresh: () async {
         await sync.refresh();
       },

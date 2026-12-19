@@ -15,7 +15,7 @@ import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 String jwt(String prefix) =>
-    '$prefix.${base64Url.encode(utf8.encode('{"exp":4102444800,"sub":"123"}'))}.sig';
+    '$prefix.${base64Url.encode(utf8.encode('{"exp":4102444800,"sub":"TES12312312"}'))}.sig';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -40,7 +40,7 @@ void main() {
     final api = create((request) async {
       expect(request.headers['Authorization'], 'Bearer $original');
       return http.Response(
-          '{"me":{"studentId":"123"},"friends":[],"timetables":{},"pendingRequests":[],"subscribedBusStatuses":[{"key":"42","value":"0"}]}',
+          '{"me":{"studentId":"TES12312312"},"friends":[],"timetables":{},"pendingRequests":[],"subscribedBusStatuses":[{"key":"42","value":"0"}]}',
           200);
     });
     final buses = BusRepository(BusService(api));
@@ -50,7 +50,7 @@ void main() {
     await sync.restore();
     expect(await sync.refresh(), isTrue);
     expect(api.session.status, AccountStatus.authenticated);
-    expect(api.session.user?.id, '123');
+    expect(api.session.user?.id, 'TES12312312');
     expect(await buses.homeBays(allowCache: true), {'42': null});
     expect((await SharedPreferences.getInstance()).getKeys(), isEmpty);
     expect(
