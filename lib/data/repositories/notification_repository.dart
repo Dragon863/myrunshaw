@@ -30,54 +30,49 @@ class CurrentDeviceNotificationPreference {
 }
 
 class NotificationRepository {
-  NotificationRepository(this._client);
+  NotificationRepository(this._client, {FirebaseMessaging? messaging})
+      : _messaging = messaging;
   final ApiClient _client;
+  final FirebaseMessaging? _messaging;
 
-  StreamSubscription<String>? _tokenRefreshSubscription;
+  StreamSubscription<void>? _registration;
 
   void dispose() {
-    _tokenRefreshSubscription?.cancel();
+    _registration?.cancel();
+    _registration = null;
   }
 
-  /// Registers this installation and replaces its token when FCM rotates it.
   Future<void> registerCurrentDeviceForNotifications() async {
-    if (kIsWeb ||
-        !(Platform.isAndroid || Platform.isIOS) ||
-        _client.session.jwt == null) {
+    if (_client.session.jwt == null) return;
+    if (_messaging == null &&
+        (kIsWeb || !(Platform.isAndroid || Platform.isIOS))) {
       return;
     }
 
-    final token = await FirebaseMessaging.instance.getToken();
-    if (token == null || token.isEmpty) return;
-
-    final deviceId = await _deviceId();
-    final response =
-        await _client.put('/api/notifications/devices/$deviceId', body: {
-      'token': token,
-      ...await _deviceDetails(),
-    });
-    if (response.statusCode != 200 &&
-        response.statusCode != 201 &&
-        response.statusCode != 204) {
-      throw humanResponse(response.body);
-    }
-
-    _tokenRefreshSubscription ??=
-        FirebaseMessaging.instance.onTokenRefresh.listen(
-      (newToken) async {
-        if (_client.session.jwt == null) return;
-        try {
-          final refreshedDeviceId = await _deviceId();
-          await _client
-              .put('/api/notifications/devices/$refreshedDeviceId', body: {
-            'token': newToken,
-            ...await _deviceDetails(),
-          });
-        } catch (_) {
-          // The next launch registers the latest token again.
-        }
+    final messaging = _messaging ?? FirebaseMessaging.instance;
+    // Listen first. register() also replays an already registered installation.
+    _registration ??= messaging.onRegistered.asyncMap(_uploadFid).listen(
+      (_) {},
+      onError: (Object error) {
+        debugPrint('FCM registration failed: ${error.runtimeType}');
       },
     );
+    await messaging.register();
+  }
+
+  Future<void> _uploadFid(String fid) async {
+    if (fid.isEmpty || _client.session.jwt == null) return;
+    final generation = _client.session.generation;
+    final deviceId = await _deviceId();
+    final details = await _deviceDetails();
+    if (generation != _client.session.generation || _registration == null) {
+      return;
+    }
+    final response = await _client.put('/api/notifications/devices/$deviceId',
+        body: {'fid': fid, ...details});
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw humanResponse(response.body);
+    }
   }
 
   Future<CurrentDeviceNotificationPreference>
@@ -86,6 +81,7 @@ class NotificationRepository {
     final response =
         await _client.get('/api/notifications/devices/$deviceId/preferences');
     if (response.statusCode == 404) {
+      // device has no existing notification preferences, so use defaults.
       return const CurrentDeviceNotificationPreference(
         notificationsEnabled: true,
         busNotificationsEnabled: true,
