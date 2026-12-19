@@ -1,5 +1,6 @@
+import 'subpages/home/inapp/updates.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+import 'package:timeago/timeago.dart' as timeago;
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -33,6 +34,8 @@ class _MainPageState extends State<MainPage> {
   late final AppLifecycleListener _lifecycle;
   bool showNotifs = true;
   bool isDraggable = false;
+  bool _isDraggingBanner = false;
+  bool _bannerDismissed = false;
 
   @override
   void initState() {
@@ -95,6 +98,11 @@ class _MainPageState extends State<MainPage> {
     });
   }
 
+  String formatSaved(DateTime saved) {
+    final raw = timeago.format(saved.toLocal(), locale: 'en_short');
+    return raw == 'now' ? 'Last updated just now' : 'Last updated $raw ago';
+  }
+
   @override
   void dispose() {
     _lifecycle.dispose();
@@ -119,7 +127,7 @@ class _MainPageState extends State<MainPage> {
             ? Colors.black
             : Theme.of(context).colorScheme.surface);
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    final main = AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
         statusBarIconBrightness: Brightness.light,
@@ -134,17 +142,51 @@ class _MainPageState extends State<MainPage> {
         body: SafeArea(
           bottom: false,
           child: Column(children: [
-            if (sync.stale && sync.savedAt != null)
-              Material(
-                  color: Theme.of(context).colorScheme.secondaryContainer,
-                  child: Row(children: [
-                    const SizedBox(width: 12),
-                    Expanded(
+            if (sync.stale && sync.savedAt != null && !_bannerDismissed)
+              Dismissible(
+                key: const Key('stale_data'),
+                onDismissed: (direction) {
+                  sync.refresh();
+                  setState(() {
+                    _bannerDismissed = true;
+                    _isDraggingBanner = false;
+                  });
+                },
+                onUpdate: (details) {
+                  final dragging = details.progress > 0;
+                  if (dragging != _isDraggingBanner) {
+                    setState(() => _isDraggingBanner = dragging);
+                  }
+                },
+                child: Material(
+                  color: Colors.white24,
+                  borderRadius:
+                      BorderRadius.circular(_isDraggingBanner ? 12 : 0),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 12),
+                      Icon(Icons.cloud_off, color: Colors.white, size: 18),
+                      const SizedBox(width: 12),
+                      Expanded(
                         child: Text(
-                            'Showing saved data · ${DateFormat('d MMM, HH:mm').format(sync.savedAt!.toLocal())}')),
-                    TextButton(
-                        onPressed: sync.refresh, child: const Text('Retry')),
-                  ])),
+                          formatSaved(sync.savedAt!),
+                          style: TextStyle(
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: sync.refresh,
+                        child: const Text(
+                          'Retry',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                  ),
+                ),
+              ),
             Expanded(
                 child: Stack(
               children: [
@@ -182,6 +224,26 @@ class _MainPageState extends State<MainPage> {
                               ),
                               textAlign: TextAlign.center,
                             ),
+                            trailing: Visibility(
+                                visible: sync.stale && _bannerDismissed,
+                                maintainSize: true,
+                                maintainAnimation: true,
+                                maintainState: true,
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      setState(() => _bannerDismissed = false),
+                                  child: Container(
+                                    margin: const EdgeInsets.only(right: 12),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 4),
+                                    decoration: const ShapeDecoration(
+                                      color: Colors.white24,
+                                      shape: StadiumBorder(),
+                                    ),
+                                    child: const Icon(Icons.cloud_off,
+                                        size: 16, color: Colors.white),
+                                  ),
+                                )),
                             backgroundColor: backgroundColor,
                             padding: const EdgeInsets.only(top: 4),
                             drawerIconColor: Colors.white,
@@ -211,5 +273,6 @@ class _MainPageState extends State<MainPage> {
         ),
       ),
     );
+    return NoticeGate(child: main);
   }
 }

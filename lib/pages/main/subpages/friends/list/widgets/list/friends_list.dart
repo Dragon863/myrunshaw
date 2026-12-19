@@ -5,6 +5,7 @@ import 'package:runshaw/data/repositories/friend_repository.dart';
 import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:runshaw/data/repositories/timetable_repository.dart';
 import 'package:runshaw/data/repositories/profile_repository.dart';
+import 'package:runshaw/utils/widgets/loading_refresh_indicator.dart';
 
 class FriendsList extends StatefulWidget {
   const FriendsList({super.key});
@@ -68,7 +69,7 @@ class _FriendsListState extends State<FriendsList> {
         ),
         const Divider(height: 2),
         Expanded(
-          child: RefreshIndicator(
+          child: LoadingRefreshIndicator(
             onRefresh: () async {
               await sync.refresh();
             },

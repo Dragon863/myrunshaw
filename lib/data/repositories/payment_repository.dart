@@ -37,7 +37,9 @@ class PaymentRepository {
         }
         final String balance = decoded['balance'].toString();
         await RunshawPayWidgetSync.saveWidgetPayload(
-            balance: balance, status: 'ok');
+          balance: balance,
+          status: 'ok',
+        );
         return balance;
       }
     } catch (e) {

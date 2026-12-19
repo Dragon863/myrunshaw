@@ -44,8 +44,10 @@ class _SubscriptionList extends StatelessWidget {
                         expandedInsets: EdgeInsets.zero,
                         hintText: 'Select Your Bus',
                         inputDecorationTheme: InputDecorationTheme(
-                          contentPadding:
-                              const EdgeInsets.symmetric(vertical: 16),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 16,
+                          ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(15),
                           ),
@@ -111,7 +113,7 @@ class _SubscriptionList extends StatelessWidget {
         ),
       if (vm.error != null) Text(vm.error!),
       if (vm.busy)
-        const SizedBox.square(dimension: 32, child: LoadingIndicator())
+        const SizedBox.square(dimension: 52, child: LoadingIndicator())
       else if (vm.available.isEmpty)
         TextButton(onPressed: vm.load, child: const Text('Reload buses'))
       else

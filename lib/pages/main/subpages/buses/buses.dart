@@ -97,8 +97,10 @@ class _BusMap extends StatelessWidget {
                       ? 'Could not load bus arrivals. Tap refresh to retry.'
                       : 'Refresh failed. Showing previous arrivals.'),
                 if (!vm.loading && !vm.failed && vm.subscribed.isEmpty)
-                  const Text('Use the settings to add a bus!',
-                      style: TextStyle(fontSize: 24)),
+                  const Text(
+                    'Use the settings to add a bus!',
+                    style: TextStyle(fontSize: 24, fontStyle: FontStyle.italic),
+                  ),
                 for (final (i, bus) in vm.subscribed.indexed)
                   BusCard(
                     bus: BusInfo(

@@ -6,6 +6,7 @@ import 'package:runshaw/pages/sync/sync.dart';
 import 'package:runshaw/data/repositories/timetable_repository.dart';
 import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:runshaw/utils/models/event.dart';
+import 'package:runshaw/utils/widgets/loading_refresh_indicator.dart';
 
 class TimetablePage extends StatelessWidget {
   const TimetablePage({super.key});
@@ -55,7 +56,7 @@ class TimetablePage extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: RefreshIndicator(
+            child: LoadingRefreshIndicator(
               onRefresh: () async => await sync.refresh(),
               child: Container(
                 constraints: const BoxConstraints(

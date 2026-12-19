@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:runshaw/pages/main/subpages/buses/bus_list/individual_bus.dart';
 import 'package:runshaw/pages/main/subpages/buses/buses_view_model.dart';
 import 'package:runshaw/utils/theme/appbar.dart';
+import 'package:runshaw/utils/widgets/loading_refresh_indicator.dart';
 
 class BusListPage extends StatefulWidget {
   const BusListPage({super.key});
@@ -46,7 +47,7 @@ class _BusListPageState extends State<BusListPage> {
               if (vm.failed)
                 const Text('Refresh failed. Showing previous arrivals.'),
               Expanded(
-                child: RefreshIndicator(
+                child: LoadingRefreshIndicator(
                   onRefresh: vm.refresh,
                   child: ListView.builder(
                     shrinkWrap: true,

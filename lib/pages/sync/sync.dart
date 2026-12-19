@@ -58,14 +58,14 @@ class _SyncPageState extends State<SyncPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: const RunshawAppBar(title: "Calendar Sync"),
+      appBar: const RunshawAppBar(title: "Timetable Sync"),
       body: Padding(
         padding: const EdgeInsets.all(8.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-                "Sync your calendar with Runshaw's timetable to share it with your friends. To set up:",
+                "Sync your account with Runshaw's timetable to share it with your friends. To set up:",
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.bold,

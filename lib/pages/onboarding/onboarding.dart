@@ -10,6 +10,7 @@ import 'package:runshaw/pages/onboarding/pages/welcome.dart';
 import 'package:runshaw/pages/onboarding/pages/bus.dart';
 import 'package:runshaw/pages/onboarding/pages/name.dart';
 import 'package:runshaw/data/repositories/profile_repository.dart';
+import 'package:runshaw/utils/notifications/notification_service.dart';
 
 abstract class OnboardingStage {
   Future<bool> onLeaveStage();
@@ -34,6 +35,7 @@ class OnBoardingPage extends StatefulWidget {
 class _OnBoardingPageState extends State<OnBoardingPage> {
   int _currentPage = 0;
   bool _isTransitioning = false;
+  bool _requestedNotifications = false;
 
   final PageController _pageController = PageController();
 
@@ -112,6 +114,13 @@ class _OnBoardingPageState extends State<OnBoardingPage> {
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeIn,
         );
+        // Wait until the bus explanation is visible, even if PageView preloads it.
+        if (mounted &&
+            !_requestedNotifications &&
+            _contents[_currentPage] is OnBoardingBusStage) {
+          _requestedNotifications = true;
+          await NotificationService.instance.requestPermission();
+        }
       } else if (_currentPage == _contents.length - 1 && canContinue) {
         final api = context.read<ProfileRepository>();
         await api.onboardComplete();

@@ -14,6 +14,7 @@ import 'package:runshaw/utils/models/event.dart';
 import 'package:runshaw/utils/models/event_category.dart';
 import 'package:runshaw/utils/pfp_helper.dart';
 import 'package:runshaw/utils/theme/appbar.dart';
+import 'package:runshaw/utils/widgets/loading_refresh_indicator.dart';
 
 class IndividualFriendPage extends StatefulWidget {
   final String userId;
@@ -57,12 +58,10 @@ class _IndividualFriendPageState extends State<IndividualFriendPage> {
 
   @override
   Widget build(BuildContext context) {
-    final sync = context.watch<SyncCoordinator>();
+    context.watch<SyncCoordinator>();
     final events =
         context.read<TimetableRepository>().events(userId: widget.userId);
-    final currentEvent = sync.stale || events.isEmpty
-        ? 'Unavailable'
-        : _currentEventLabel(events);
+    final currentEvent = _currentEventLabel(events);
     return Scaffold(
       appBar: RunshawAppBar(
         title: widget.name,
@@ -180,7 +179,7 @@ class _IndividualFriendPageState extends State<IndividualFriendPage> {
                 ),
               ),
               Expanded(
-                child: RefreshIndicator(
+                child: LoadingRefreshIndicator(
                   onRefresh: _refresh,
                   child: Center(
                     child: Container(
@@ -265,17 +264,11 @@ class _IndividualFriendPageState extends State<IndividualFriendPage> {
 
   String _currentEventLabel(List<Event> events) {
     final now = DateTime.now();
-    final currentEvent = events.firstWhere(
-      (event) => event.start.isBefore(now) && event.end.isAfter(now),
-      orElse: () => Event(
-        summary: 'No Event',
-        location: '',
-        start: now,
-        end: now,
-        description: '',
-        uid: '',
-      ),
-    );
+    if (!events.any((event) => event.end.isAfter(now))) return 'Unavailable';
+    final currentEvent = events
+        .where((event) => !now.isBefore(event.start) && now.isBefore(event.end))
+        .firstOrNull;
+    if (currentEvent == null) return 'No Event';
 
     return categoriseEvent(currentEvent) == EventCategory.appointment
         ? 'Busy'

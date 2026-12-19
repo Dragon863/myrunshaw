@@ -6,7 +6,7 @@ import 'package:runshaw/utils/config.dart';
 
 typedef StoredSync = ({DateTime savedAt, Map<String, dynamic> data});
 
-/// One atomic, compressed snapshot. No payment data or credentials.
+/// contains one atomic, compressed snapshot (no payment data or credentials)
 class SnapshotStore {
   static const _storage = FlutterSecureStorage();
   static const _key = 'runshaw_sync_v1';

@@ -38,6 +38,14 @@ class SettingsBusesSection extends StatelessWidget {
               onShowNotifsChanged(!value);
             }
           },
+          thumbIcon: const WidgetStateProperty<Icon?>.fromMap({
+            WidgetState.selected: Icon(
+              Icons.check,
+            ),
+            WidgetState.any: Icon(
+              Icons.close,
+            ),
+          }),
         ),
         ListTile(
           title: const Text(

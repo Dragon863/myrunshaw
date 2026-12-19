@@ -9,12 +9,10 @@ class BusRepository {
   Future<List<String>>? _subscriptions;
   Map<String, String?>? _snapshot;
   DateTime? _syncedAt;
-  DateTime? _subscriptionsAt;
 
   void seed(Map<String, String?> statuses) {
     _snapshot = Map.unmodifiable(statuses);
     _syncedAt = DateTime.now();
-    _subscriptionsAt = _syncedAt;
     _subscriptions = Future.value(List.unmodifiable(statuses.keys));
   }
 
@@ -35,14 +33,7 @@ class BusRepository {
   }
 
   Future<List<String>> getAllSubscribedBuses({bool refresh = false}) async {
-    // Recheck periodically for changes made on another device.
-    if (refresh ||
-        _subscriptionsAt == null ||
-        DateTime.now().difference(_subscriptionsAt!) >=
-            const Duration(minutes: 1)) {
-      _subscriptions = null;
-    }
-    if (_subscriptions == null) _subscriptionsAt = DateTime.now();
+    if (refresh) _subscriptions = null;
     final request = _subscriptions ??= _service.getAllSubscribedBuses().then(
           (ids) => List<String>.unmodifiable(ids),
         );

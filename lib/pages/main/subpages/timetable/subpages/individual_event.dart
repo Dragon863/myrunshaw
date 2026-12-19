@@ -61,13 +61,7 @@ class _IndividualEventPageState extends State<IndividualEventPage> {
   }
 
   List<Widget> _friends() {
-    if (context.watch<SyncCoordinator>().stale) {
-      return const [
-        ListTile(
-            title: Text(
-                'Friend availability unavailable while showing saved data.'))
-      ];
-    }
+    context.watch<SyncCoordinator>();
     final api = context.read<FriendRepository>();
     final fetchedFriends = api.friends;
     final tables = context.read<TimetableRepository>();

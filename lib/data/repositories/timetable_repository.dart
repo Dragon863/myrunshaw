@@ -19,7 +19,6 @@ class TimetableRepository {
   }
 
   Availability? availability(String id, DateTime at) {
-    if (_sync.stale) return null;
     final rows = _sync.data?.timetables[id]?.events;
     if (rows == null || rows.isEmpty || !rows.any((e) => e.end.isAfter(at))) {
       return null;

@@ -9,7 +9,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
         home: Scaffold(
             body: FriendTile(
-      uid: 'abc123',
+      uid: 'TES45645645',
       name: 'Alice',
       profilePicUrl: 'https://example.com/avatar.jpg',
       freeOnly: false,
@@ -25,7 +25,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
         home: Scaffold(
             body: FriendTile(
-      uid: 'abc123',
+      uid: 'TES45645645',
       name: 'Alice',
       profilePicUrl: 'https://example.com/avatar.jpg',
       freeOnly: true,

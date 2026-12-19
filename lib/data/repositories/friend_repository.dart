@@ -12,8 +12,10 @@ class FriendRepository {
 
   Future<String> sendFriendRequest(String id) async {
     try {
-      final response =
-          await _client.post('/api/friend-requests', body: {'receiver_id': id});
+      final response = await _client.post(
+        '/api/friend-requests',
+        body: {'receiver_id': id},
+      );
       if (response.statusCode != 200) return humanResponse(response.body);
       await _sync.afterChange();
       return 'Sent friend request.';
@@ -30,8 +32,10 @@ class FriendRepository {
 
   Future<bool> respondToFriendRequest(bool accept, int id) async {
     try {
-      final response = await _client.put('/api/friend-requests/$id',
-          body: {'action': accept ? 'accept' : 'decline'});
+      final response = await _client.put(
+        '/api/friend-requests/$id',
+        body: {'action': accept ? 'accept' : 'decline'},
+      );
       if (response.statusCode != 200) return false;
       await _sync.afterChange(handledRequest: id);
       return true;

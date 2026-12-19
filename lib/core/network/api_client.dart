@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:runshaw/utils/http/http_client_factory.dart'
     if (dart.library.js_interop) 'package:runshaw/utils/http/http_client_factory_web.dart'
     as http_factory;
@@ -22,6 +23,7 @@ class ApiClient {
 
   final http.Client _http;
   final SessionManager session;
+  bool debugOffline = false;
   static const _timeout = Duration(seconds: 30);
 
   Future<http.Response> get(String path) => _request('GET', path);
@@ -57,6 +59,9 @@ class ApiClient {
   // Rebuild requests on retry because multipart streams are single-use.
   Future<http.StreamedResponse> _send(
       Future<http.BaseRequest> Function() build) async {
+    if (kDebugMode && debugOffline) {
+      throw http.ClientException('Simulated offline mode');
+    }
     final version = session.generation;
     await session.prepare();
     for (var attempt = 0;; attempt++) {

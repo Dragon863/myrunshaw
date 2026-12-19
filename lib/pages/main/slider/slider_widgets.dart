@@ -24,7 +24,7 @@ class SliderMenuItem extends StatelessWidget {
     return Material(
       color: isSelected
           ? context.read<ThemeProvider>().isLightMode
-              ? const Color.fromARGB(255, 255, 209, 209)
+              ? Theme.of(context).colorScheme.surfaceContainerHigh
               : Theme.of(context).colorScheme.surface
           : Theme.of(context).scaffoldBackgroundColor,
       borderRadius: BorderRadius.circular(20),

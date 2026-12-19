@@ -88,13 +88,7 @@ class _SplashPageState extends State<SplashPage> {
       await sync.restore();
       final onboarded = await isOnBoarded();
       if (!mounted) return;
-      if (session.jwt != null) {
-        if (sync.data == null || !onboarded) {
-          await sync.refresh();
-        } else {
-          unawaited(sync.refresh());
-        }
-      }
+      await sync.refreshForStartup();
       if (!mounted) return;
       if (session.jwt == null) {
         context.go('/login');
@@ -102,6 +96,8 @@ class _SplashPageState extends State<SplashPage> {
         context.go('/server-issues');
         return;
       } else if (!onboarded) {
+        await precacheImage(const AssetImage('assets/img/wave.png'), context);
+        if (!mounted) return;
         context.go('/onboarding');
       } else {
         context.go('/home', extra: {
@@ -168,7 +164,7 @@ class _SplashPageState extends State<SplashPage> {
                     foregroundColor: Colors.red,
                   ),
             SizedBox.square(
-              dimension: 56,
+              dimension: 64,
               child: LoadingIndicator(
                 color: context.read<ThemeProvider>().isLightMode
                     ? Colors.white
