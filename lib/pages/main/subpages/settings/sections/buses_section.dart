@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/main/subpages/settings/add_buses.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/notification_repository.dart';
 
 class SettingsBusesSection extends StatelessWidget {
   final bool showNotifs;
@@ -32,12 +32,20 @@ class SettingsBusesSection extends StatelessWidget {
             onShowNotifsChanged(value);
             try {
               await context
-                  .read<BaseAPI>()
+                  .read<NotificationRepository>()
                   .setCurrentDeviceBusNotifications(value);
             } catch (_) {
               onShowNotifsChanged(!value);
             }
           },
+          thumbIcon: const WidgetStateProperty<Icon?>.fromMap({
+            WidgetState.selected: Icon(
+              Icons.check,
+            ),
+            WidgetState.any: Icon(
+              Icons.close,
+            ),
+          }),
         ),
         ListTile(
           title: const Text(

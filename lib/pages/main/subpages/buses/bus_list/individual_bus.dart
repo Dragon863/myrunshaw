@@ -4,12 +4,12 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/main/subpages/buses/bus_widgets.dart';
 import 'package:runshaw/pages/main/subpages/buses/helpers.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/bus_repository.dart';
 import 'package:runshaw/utils/models/api_responses.dart';
 import 'package:runshaw/utils/theme/appbar.dart';
 
 class IndividualBusPage extends StatefulWidget {
-  final String bay;
+  final String? bay;
   final String busNumber;
   final Color? color;
 
@@ -27,6 +27,7 @@ class IndividualBusPage extends StatefulWidget {
 class _IndividualBusPageState extends State<IndividualBusPage> {
   final MapController _mapController = MapController();
   bool _isLoading = true;
+  bool _failed = false;
   List<BusStop> _stops = [];
   String _routeDescription = "";
   int? _selectedStopIndex;
@@ -38,8 +39,16 @@ class _IndividualBusPageState extends State<IndividualBusPage> {
   }
 
   Future<void> loadData() async {
-    final BaseAPI api = context.read<BaseAPI>();
-    final route = await api.getStopsForBus(widget.busNumber);
+    if (_failed) setState(() => _failed = false);
+    final BusRoute route;
+    try {
+      route =
+          await context.read<BusRepository>().getStopsForBus(widget.busNumber);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+      return;
+    }
+    if (!mounted) return;
     final List<BusStop> stops = List.of(route.stops);
     String routeDescription = route.description;
 
@@ -74,6 +83,12 @@ class _IndividualBusPageState extends State<IndividualBusPage> {
         setState(() {});
       });
     });
+  }
+
+  @override
+  void dispose() {
+    _mapController.dispose();
+    super.dispose();
   }
 
   void _fitMapToBounds() {
@@ -116,9 +131,13 @@ class _IndividualBusPageState extends State<IndividualBusPage> {
       backgroundColor: theme.scaffoldBackgroundColor,
       body: _isLoading
           ? Center(
-              child: LoadingIndicator(
-              color: primaryColor,
-            ))
+              child: _failed
+                  ? TextButton(
+                      onPressed: loadData,
+                      child: const Text('Could not load stops. Tap to retry.'),
+                    )
+                  : LoadingIndicator(color: primaryColor),
+            )
           : SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,7 +170,6 @@ class _IndividualBusPageState extends State<IndividualBusPage> {
                               subdomains: const ['a', 'b', 'c', 'd'],
                               userAgentPackageName: 'uk.danieldb.myrunshaw',
                               tileProvider: NetworkTileProvider(
-                                httpClient: context.read<BaseAPI>().httpClient,
                                 cachingProvider: BuiltInMapCachingProvider
                                     .getOrCreateInstance(
                                   maxCacheSize: 1024 * 1024 * 50, // 50MB
@@ -284,9 +302,6 @@ class _IndividualBusPageState extends State<IndividualBusPage> {
                             bus: BusInfo(
                               number: widget.busNumber,
                               bay: widget.bay,
-                              status: widget.bay == "..." || widget.bay == "0"
-                                  ? BusStatus.waiting
-                                  : BusStatus.arrived,
                             ),
                             colorAt: (index) => primaryColor)
                       ],

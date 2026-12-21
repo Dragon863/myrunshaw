@@ -49,8 +49,8 @@ class NotificationDestination {
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Notification payloads are rendered by the OS while the app is backgrounded.
-  // Keep this handler for data-only messages and future background processing.
+  // notification payloads are rendered by the OS while the app is backgrounded.
+  // can be used in the future for processing background messages (runshawpay balance updates?)
   debugLog('FCM background message: ${message.messageId}', level: 1);
 }
 
@@ -60,13 +60,26 @@ class NotificationService {
 
   bool _started = false;
 
+  Future<void> requestPermission() async {
+    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
+
+    try {
+      await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+    } catch (error) {
+      debugLog('Could not request notification permission: $error');
+    }
+  }
+
   Future<NotificationDestination?> start({
     required void Function(NotificationDestination destination) onOpened,
   }) async {
     if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return null;
 
     final messaging = FirebaseMessaging.instance;
-    await messaging.requestPermission(alert: true, badge: true, sound: true);
     await messaging.setForegroundNotificationPresentationOptions(
       alert: true,
       badge: true,

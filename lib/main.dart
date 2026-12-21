@@ -1,3 +1,4 @@
+import 'app_providers.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -11,7 +12,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'firebase_options.dart';
 
-import 'package:runshaw/utils/api.dart';
 import 'package:runshaw/utils/config.dart';
 import 'package:runshaw/utils/logging.dart';
 import 'package:runshaw/utils/theme/dark.dart';
@@ -52,17 +52,10 @@ void main() async {
   await themeProvider.initTheme();
   await RunshawPayWidgetSync.initialize();
 
-  runApp(
-    MultiProvider(
-      providers: [
-        ChangeNotifierProvider(create: ((context) => BaseAPI())),
-        ChangeNotifierProvider.value(value: themeProvider),
-      ],
-      child: BaseApp(
-        router: router,
-      ),
-    ),
-  );
+  runApp(AppProviders(
+    child: ChangeNotifierProvider.value(
+        value: themeProvider, child: BaseApp(router: router)),
+  ));
 }
 
 class BaseApp extends StatelessWidget {

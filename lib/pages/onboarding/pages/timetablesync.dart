@@ -6,7 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:runshaw/pages/onboarding/onboarding.dart';
 import 'package:runshaw/pages/onboarding/video_tutorial.dart';
 import 'package:runshaw/pages/sync/sync_controller.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
 import 'package:runshaw/utils/logging.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -39,6 +39,7 @@ class OnBoardingTimetableSyncStage extends StatefulWidget
       if (regex.hasMatch(url)) {
         try {
           await syncFromUrl(url, state.context);
+          if (!state.mounted) return false;
           ScaffoldMessenger.of(state.context).showSnackBar(
             const SnackBar(
               content: Text("Sync complete!"),
@@ -46,6 +47,7 @@ class OnBoardingTimetableSyncStage extends StatefulWidget
           );
           return true;
         } catch (e) {
+          if (!state.mounted) return false;
           ScaffoldMessenger.of(state.context).showSnackBar(
             SnackBar(
               content: Text("An error occurred whilst syncing: $e"),
@@ -73,6 +75,7 @@ class _OnBoardingTimetableSyncStageState
         await Posthog().getFeatureFlagResult("timetables_released");
     // default to true; a bug in Posthog shouldn't prevent onboarding from working
     final bool timetablesReleased = result?.enabled ?? true;
+    if (!mounted) return;
     setState(() {
       this.timetablesReleased = timetablesReleased;
     });
@@ -279,7 +282,7 @@ class _OnBoardingTimetableSyncStageState
       ];
     });
 
-    final api = context.read<BaseAPI>();
+    final api = context.read<ProfileRepository>();
     final bool completed = api.currentUser?.hasTimetableLinked ?? false;
     if (completed && !kDebugMode) {
       setState(() {

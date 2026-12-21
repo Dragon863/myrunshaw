@@ -4,7 +4,7 @@ import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/login/widgets/buttons.dart';
 import 'package:runshaw/pages/splash/splash.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/core/auth/session_manager.dart';
 
 class WelcomeLoginPage extends StatefulWidget {
   const WelcomeLoginPage({super.key});
@@ -15,6 +15,13 @@ class WelcomeLoginPage extends StatefulWidget {
 
 class _WelcomeLoginPageState extends State<WelcomeLoginPage> {
   int _logoTapCount = 0;
+
+  @override
+  void didChangeDependencies() {
+    // prevent flicker on first load
+    precacheImage(const AssetImage('assets/img/welcome-header.png'), context);
+    super.didChangeDependencies();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,7 +111,8 @@ class _WelcomeLoginPageState extends State<WelcomeLoginPage> {
                         ),
                         text: "Sign in with Microsoft",
                         onPressed: () async {
-                          final BaseAPI api = context.read<BaseAPI>();
+                          final SessionManager api =
+                              context.read<SessionManager>();
                           try {
                             await api.loginWithMicrosoft();
 
@@ -202,9 +210,9 @@ class _WelcomeLoginPageState extends State<WelcomeLoginPage> {
 
   void _showBypassDialog() async {
     final controller = TextEditingController();
-    final BaseAPI api = context.read<BaseAPI>();
+    final SessionManager api = context.read<SessionManager>();
 
-    bool success = await showDialog(
+    final success = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text("Enter Reviewer Passcode"),
@@ -233,8 +241,8 @@ class _WelcomeLoginPageState extends State<WelcomeLoginPage> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text("Error: $e")),
                   );
+                  Navigator.pop(context, false);
                 }
-                Navigator.pop(context, false);
               }
             },
             child: const Text("Submit"),
@@ -243,7 +251,7 @@ class _WelcomeLoginPageState extends State<WelcomeLoginPage> {
       ),
     );
     _logoTapCount = 0;
-    if (success && context.mounted) {
+    if (success == true && mounted) {
       await Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(

@@ -1,10 +1,11 @@
+import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/main/subpages/friends/individual/split/compact_event_card.dart';
 import 'package:runshaw/pages/main/subpages/timetable/subpages/individual_event.dart';
 import 'package:runshaw/pages/main/subpages/timetable/widgets/extensions.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/timetable_repository.dart';
 import 'package:runshaw/utils/models/event.dart';
 import 'package:runshaw/utils/theme/appbar.dart';
 
@@ -31,33 +32,7 @@ class SplitTimetablePage extends StatefulWidget {
 }
 
 class _SplitTimetablePageState extends State<SplitTimetablePage> {
-  bool _isLoading = true;
-  List<Event> _myEvents = [];
-  List<Event> _friendEvents = [];
   DateTime _selectedDate = DateTime.now();
-
-  @override
-  void initState() {
-    super.initState();
-    _loadTimetables();
-  }
-
-  Future<void> _loadTimetables() async {
-    final api = context.read<BaseAPI>();
-    final myEvents =
-        (await api.fetchEvents(allowCache: true, includeAll: true)).fillGaps();
-    final friendEvents = (await api.fetchEvents(
-            userId: widget.friendId, allowCache: true, includeAll: true))
-        .fillGaps();
-
-    if (mounted) {
-      setState(() {
-        _myEvents = myEvents;
-        _friendEvents = friendEvents;
-        _isLoading = false;
-      });
-    }
-  }
 
   Future<void> _selectDate(BuildContext context) async {
     final DateTime? picked = await showDatePicker(
@@ -75,13 +50,19 @@ class _SplitTimetablePageState extends State<SplitTimetablePage> {
 
   @override
   Widget build(BuildContext context) {
-    final myTodaysEvents = _myEvents
+    context.watch<SyncCoordinator>();
+    final tables = context.read<TimetableRepository>();
+    final myTodaysEvents = tables
+        .events(includeAll: true)
+        .fillGaps()
         .where((e) =>
             e.start.year == _selectedDate.year &&
             e.start.month == _selectedDate.month &&
             e.start.day == _selectedDate.day)
         .toList();
-    final friendTodaysEvents = _friendEvents
+    final friendTodaysEvents = tables
+        .events(userId: widget.friendId, includeAll: true)
+        .fillGaps()
         .where((e) =>
             e.start.year == _selectedDate.year &&
             e.start.month == _selectedDate.month &&
@@ -122,127 +103,122 @@ class _SplitTimetablePageState extends State<SplitTimetablePage> {
       appBar: const RunshawAppBar(
         title: 'Compare',
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(8.0),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Visibility(
-                        maintainSize: true,
-                        maintainAnimation: true,
-                        maintainState: true,
-                        visible: _selectedDate.isAfter(DateTime.now()),
-                        child: IconButton(
-                          // disabled when date is today
-                          icon: const Icon(Icons.arrow_left),
-                          onPressed: () {
-                            final today = DateTime(
-                              DateTime.now().year,
-                              DateTime.now().month,
-                              DateTime.now().day,
-                            );
-                            final previousDate =
-                                _selectedDate.subtract(const Duration(days: 1));
-                            if (previousDate.isBefore(today)) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content:
-                                      Text("Cannot view past dates - sorry!"),
-                                ),
-                              );
-                              return;
-                            }
+                Visibility(
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  visible: _selectedDate.isAfter(DateTime.now()),
+                  child: IconButton(
+                    // disabled when date is today
+                    icon: const Icon(Icons.arrow_left),
+                    onPressed: () {
+                      final today = DateTime(
+                        DateTime.now().year,
+                        DateTime.now().month,
+                        DateTime.now().day,
+                      );
+                      final previousDate =
+                          _selectedDate.subtract(const Duration(days: 1));
+                      if (previousDate.isBefore(today)) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text("Cannot view past dates - sorry!"),
+                          ),
+                        );
+                        return;
+                      }
 
-                            setState(() {
-                              _selectedDate = _selectedDate
-                                  .subtract(const Duration(days: 1));
-                            });
-                          },
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => _selectDate(context),
-                        child: Text(
-                          DateFormat.MMMMd().format(_selectedDate),
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onPrimaryContainer,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.arrow_right),
-                        onPressed: () {
-                          setState(() {
-                            _selectedDate =
-                                _selectedDate.add(const Duration(days: 1));
-                          });
-                        },
-                      ),
-                    ],
+                      setState(() {
+                        _selectedDate =
+                            _selectedDate.subtract(const Duration(days: 1));
+                      });
+                    },
                   ),
                 ),
-                Row(
-                  children: [
-                    const SizedBox(width: timeLineWidth),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Text(
-                          'You',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Text(
-                          widget.friendName,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    child: Stack(
-                      children: [
-                        _buildHourLines(
-                            startHour, endHour, heightPerMinute, timeLineWidth),
-                        Row(
-                          children: [
-                            const SizedBox(width: timeLineWidth),
-                            Expanded(
-                              child: _buildEventColumn(
-                                  myTodaysEvents, startHour, heightPerMinute),
-                            ),
-                            Expanded(
-                              child: _buildEventColumn(friendTodaysEvents,
-                                  startHour, heightPerMinute),
-                            ),
-                          ],
-                        ),
-                      ],
+                TextButton(
+                  onPressed: () => _selectDate(context),
+                  child: Text(
+                    DateFormat.MMMMd().format(_selectedDate),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
                     ),
                   ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.arrow_right),
+                  onPressed: () {
+                    setState(() {
+                      _selectedDate =
+                          _selectedDate.add(const Duration(days: 1));
+                    });
+                  },
                 ),
               ],
             ),
+          ),
+          Row(
+            children: [
+              const SizedBox(width: timeLineWidth),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: Text(
+                    'You',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: Text(
+                    widget.friendName,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Stack(
+                children: [
+                  _buildHourLines(
+                      startHour, endHour, heightPerMinute, timeLineWidth),
+                  Row(
+                    children: [
+                      const SizedBox(width: timeLineWidth),
+                      Expanded(
+                        child: _buildEventColumn(
+                            myTodaysEvents, startHour, heightPerMinute),
+                      ),
+                      Expanded(
+                        child: _buildEventColumn(
+                            friendTodaysEvents, startHour, heightPerMinute),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

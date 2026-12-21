@@ -26,6 +26,14 @@ class SettingsThemeSection extends StatelessWidget {
                   value ? ThemeMode.light : ThemeMode.dark,
                 );
           },
+          thumbIcon: const WidgetStateProperty<Icon?>.fromMap({
+            WidgetState.selected: Icon(
+              Icons.light_mode_rounded,
+            ),
+            WidgetState.any: Icon(
+              Icons.dark_mode_rounded,
+            ),
+          }),
         ),
         if (theme.isDarkMode)
           SwitchListTile(

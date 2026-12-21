@@ -41,8 +41,9 @@ class _PopupCropPageState extends State<PopupCropPage> {
           ),
           Align(
             alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 8.0),
+            child: SafeArea(
+              top: false,
+              minimum: const EdgeInsets.only(bottom: 8.0),
               child: ElevatedButton(
                 onPressed: () {
                   _controller.crop();

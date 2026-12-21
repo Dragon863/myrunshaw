@@ -4,7 +4,7 @@ import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/main/subpages/friends/list/widgets/list/friends_list.dart';
 import 'package:runshaw/pages/main/subpages/friends/list/widgets/requests/friend_requests_list.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/friend_repository.dart';
 
 class FriendsPage extends StatefulWidget {
   const FriendsPage({super.key});
@@ -20,7 +20,7 @@ class _FriendsPageState extends State<FriendsPage> {
       return;
     }
 
-    final api = context.read<BaseAPI>();
+    final api = context.read<FriendRepository>();
     final response = await api.sendFriendRequest(normalizedStudentId);
 
     if (!mounted) {

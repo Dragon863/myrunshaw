@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
+import 'package:runshaw/pages/main/subpages/home/inapp/updates.dart';
+import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:runshaw/utils/widgets/runshaw_pay_widget_sync.dart';
 import 'package:runshaw/utils/logging.dart';
 import 'package:runshaw/utils/wifi/wifi_profile_service.dart';
@@ -22,23 +24,55 @@ class SettingsOtherSection extends StatefulWidget {
 }
 
 class _SettingsOtherSectionState extends State<SettingsOtherSection> {
-  Future<bool> getAnalyticsState() async {
-    // Returns true if analytics is enabled, false if it is disabled. Checks shared preferences first, then falls back to Posthog's isOptOut method if no preference is set. This is because the user may have changed their analytics preference in a previous version of the app that didn't store the preference in shared preferences, so we need to check Posthog's opt-out status to determine their current preference.
-    final prefs = await SharedPreferences.getInstance();
-    final bool? optOut = prefs.getBool("analytics_opt_out");
-    if (optOut == null) {
-      final bool isOptedOut = await Posthog().isOptOut();
-      debugLog(
-        "User has ${isOptedOut ? "opted out of" : "opted in to"} analytics (determined by Posthog)",
-        level: 1,
-      );
-      return !isOptedOut;
+  static const _optOutKey = 'analytics_opt_out';
+  bool? _optedOut;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAnalyticsPreference();
+  }
+
+  Future<void> _loadAnalyticsPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // Older versions only recorded this preference in PostHog.
+      final value = prefs.getBool(_optOutKey) ?? await Posthog().isOptOut();
+      if (mounted) setState(() => _optedOut = value);
+    } catch (error) {
+      debugLog('Could not read analytics preference: $error');
     }
-    debugLog(
-      "User has ${optOut ? "opted out of" : "opted in to"} analytics (determined by shared preferences)",
-      level: 1,
-    );
-    return !optOut;
+  }
+
+  Future<void> _setOptedOut(bool value) async {
+    if (_saving || value == _optedOut) return;
+    var appliedValue = _optedOut;
+    _saving = true;
+    setState(() => _optedOut = value);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (value) {
+        await Posthog().optOut();
+      } else {
+        await Posthog().optIn();
+      }
+      appliedValue = value;
+      if (!await prefs.setBool(_optOutKey, value)) {
+        throw StateError('Could not save analytics preference');
+      }
+    } catch (error) {
+      debugLog('Could not update analytics preference: $error');
+      if (!mounted) return;
+      setState(() => _optedOut = appliedValue);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content:
+                Text('Could not save analytics settings. Please try again.')),
+      );
+    } finally {
+      _saving = false;
+    }
   }
 
   @override
@@ -50,36 +84,17 @@ class _SettingsOtherSectionState extends State<SettingsOtherSection> {
         style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
       ),
       children: [
-        ListTile(
+        SwitchListTile(
           title: const Text(
-            "Analytics Opt-Out",
+            "Disable Analytics",
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.normal),
           ),
-          trailing: FutureBuilder<bool>(
-            future: getAnalyticsState(),
-            builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const CircularProgressIndicator();
-              }
-              final bool enabled = snapshot.data ?? true;
-              return Switch(
-                value: !enabled,
-                onChanged: (value) async {
-                  final prefs = await SharedPreferences.getInstance();
-                  if (value) {
-                    await Posthog().optOut();
-                    await prefs.setBool("analytics_opt_out", true);
-                    debugLog("Disabled analytics");
-                  } else {
-                    await Posthog().optIn();
-                    await prefs.setBool("analytics_opt_out", false);
-                    debugLog("Enabled analytics");
-                  }
-                  if (mounted) setState(() {});
-                },
-              );
-            },
-          ),
+          value: _optedOut ?? false,
+          onChanged: _optedOut == null ? null : _setOptedOut,
+          thumbIcon: const WidgetStateProperty<Icon?>.fromMap({
+            WidgetState.selected: Icon(Icons.check),
+            WidgetState.any: Icon(Icons.close),
+          }),
         ),
         ListTile(
           title: const Text(
@@ -94,6 +109,22 @@ class _SettingsOtherSectionState extends State<SettingsOtherSection> {
             );
           },
         ),
+        if (kDebugMode)
+          SwitchListTile(
+            title: const Text('Simulate offline mode'),
+            subtitle: const Text(
+                'Block API requests until switched off or restarted.'),
+            value: context.select<SyncCoordinator, bool>((s) => s.debugOffline),
+            onChanged: context.read<SyncCoordinator>().setDebugOffline,
+          ),
+        if (kDebugMode)
+          ListTile(
+            title: const Text('Simulate app update'),
+            subtitle: const Text(
+                'Check notices again and show the changelog for this version.'),
+            trailing: const Icon(Icons.system_update),
+            onTap: () => NoticeGate.simulateUpdate(context),
+          ),
         if (kDebugMode && !kIsWeb)
           ListTile(
             title: const Text(
@@ -137,8 +168,8 @@ class _SettingsOtherSectionState extends State<SettingsOtherSection> {
           ),
           trailing: const Icon(Icons.wifi),
           onTap: () async {
-            final BaseAPI api = context.read<BaseAPI>();
-            final String? email = await api.currentUser?.email;
+            final ProfileRepository api = context.read<ProfileRepository>();
+            final String? email = api.currentUser?.email;
             if (email == null) {
               // should be impossible, but just in case
               ScaffoldMessenger.of(context).showSnackBar(
@@ -154,7 +185,7 @@ class _SettingsOtherSectionState extends State<SettingsOtherSection> {
                 await WifiProfileService()
                     .configure(username: email, password: pw);
               } on WifiProfileException catch (e) {
-                if (!e.cancelled) {
+                if (!e.cancelled && context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(

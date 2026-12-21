@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/main/subpages/buses/bus_list/individual_bus.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/pages/main/subpages/buses/buses_view_model.dart';
 import 'package:runshaw/utils/theme/appbar.dart';
+import 'package:runshaw/utils/widgets/loading_refresh_indicator.dart';
 
 class BusListPage extends StatefulWidget {
   const BusListPage({super.key});
@@ -12,45 +13,14 @@ class BusListPage extends StatefulWidget {
 }
 
 class _BusListPageState extends State<BusListPage> {
-  Map<String, String?> allBuses = {};
-  Map<String, String?> filteredBuses = {};
-  String searchQuery = "";
-
-  Future<void> loadData() async {
-    final api = context.read<BaseAPI>();
-    Map<String, String?> completeBusMap = await api.getBusBays();
-
-    setState(() {
-      allBuses = completeBusMap;
-      filteredBuses = completeBusMap;
-    });
-  }
-
-  void filterBuses(String query) {
-    setState(() {
-      searchQuery = query;
-      filteredBuses = allBuses.map((key, value) {
-        if (key.toLowerCase().contains(query.toLowerCase())) {
-          return MapEntry(key, value);
-        } else {
-          return const MapEntry("", "");
-        }
-      });
-    });
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        loadData();
-      }
-    });
-  }
+  String searchQuery = '';
 
   @override
   Widget build(BuildContext context) {
+    final vm = context.watch<BusesViewModel>();
+    final filteredBuses = vm.arrivals
+        .where((bus) => bus.id.toLowerCase().contains(searchQuery))
+        .toList();
     return Scaffold(
       appBar: const RunshawAppBar(
         title: "All Buses",
@@ -67,41 +37,36 @@ class _BusListPageState extends State<BusListPage> {
               Padding(
                 padding: const EdgeInsets.all(8.0),
                 child: SearchBar(
-                  onChanged: filterBuses,
+                  onChanged: (query) =>
+                      setState(() => searchQuery = query.toLowerCase()),
                   hintText: "Search for a bus",
                   leading: const Icon(Icons.search),
                   elevation: WidgetStateProperty.all(1.0),
                 ),
               ),
+              if (vm.failed)
+                const Text('Refresh failed. Showing previous arrivals.'),
               Expanded(
-                child: RefreshIndicator(
-                  onRefresh: loadData,
+                child: LoadingRefreshIndicator(
+                  onRefresh: vm.refresh,
                   child: ListView.builder(
                     shrinkWrap: true,
                     itemCount: filteredBuses.length,
                     itemBuilder: (context, index) {
-                      final bus = filteredBuses.keys.elementAt(index);
-                      final bay = filteredBuses[bus];
-                      if (bus == "" || bay == "") {
-                        return const SizedBox.shrink();
-                      }
-
+                      final bus = filteredBuses[index];
                       return ListTile(
-                        title: Text(bus,
-                            style: TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text(
-                          bay.toString() == "0"
-                              ? "Not yet arrived"
-                              : bay.toString(),
-                        ),
+                        title: Text(bus.id,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text(bus.bay ?? 'Not yet arrived'),
                         trailing: const Icon(Icons.keyboard_arrow_right),
                         onTap: () {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
                               builder: (context) => IndividualBusPage(
-                                bay: bay.toString(),
-                                busNumber: bus,
+                                bay: bus.bay,
+                                busNumber: bus.id,
                               ),
                             ),
                           );

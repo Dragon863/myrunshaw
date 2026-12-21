@@ -3,24 +3,23 @@ import 'package:http/http.dart' as http;
 import 'package:runshaw/utils/models/exceptions.dart';
 import 'package:runshaw/utils/models/transaction.dart';
 import 'package:runshaw/utils/widgets/runshaw_pay_widget_sync.dart';
-import 'api_core.dart';
+import 'package:runshaw/core/network/api_client.dart';
 
-mixin ApiPayments on ApiCore {
-  // Custom retry logic to replace the old RetryClient
-  // which lets us easily use our clean `apiGet` method
-  Future<http.Response> _apiGetWithRetry(String endpoint,
-      {int retries = 2}) async {
-    for (int i = 0; i < retries; i++) {
-      try {
-        final response = await apiGet(endpoint);
-        if (response.statusCode == 200 || i == retries - 1) {
-          return response;
-        }
-      } catch (e) {
-        if (i == retries - 1) rethrow;
+class PaymentRepository {
+  PaymentRepository(this._client);
+  final ApiClient _client;
+
+  // Retry only transient failures on read-only payment endpoints.
+  Future<http.Response> _apiGetWithRetry(String endpoint) async {
+    try {
+      final response = await _client.get(endpoint);
+      if (response.statusCode < 500 && response.statusCode != 408) {
+        return response;
       }
+    } on http.ClientException {
+      // One more attempt for a failed connection.
     }
-    return await apiGet(endpoint); // Fallback
+    return _client.get(endpoint);
   }
 
   Future<String?> getRunshawPayBalance() async {
@@ -38,7 +37,9 @@ mixin ApiPayments on ApiCore {
         }
         final String balance = decoded['balance'].toString();
         await RunshawPayWidgetSync.saveWidgetPayload(
-            balance: balance, status: 'ok');
+          balance: balance,
+          status: 'ok',
+        );
         return balance;
       }
     } catch (e) {
@@ -52,7 +53,6 @@ mixin ApiPayments on ApiCore {
     final response = await _apiGetWithRetry('/api/payments/transactions');
 
     if (response.statusCode != 200) {
-      // Uses the human parser from api_core to get the detail/message
       throw RunshawPayException(humanResponse(response.body));
     }
 
@@ -74,7 +74,7 @@ mixin ApiPayments on ApiCore {
   }
 
   Future<String> getRunshawPayTopupUrl() async {
-    final response = await apiGet('/api/payments/deeplink');
+    final response = await _client.get('/api/payments/deeplink');
 
     if (response.statusCode != 200) {
       throw RunshawPayException(humanResponse(response.body));

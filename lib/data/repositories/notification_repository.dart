@@ -7,40 +7,9 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:runshaw/utils/logging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'api_core.dart';
-
-/// a notification-capable installation belonging to the current account.
-class NotificationDevice {
-  final String id;
-  final String name;
-  final String platform;
-  final bool notificationsEnabled;
-  final bool busNotificationsEnabled;
-  final bool isCurrentDevice;
-
-  const NotificationDevice({
-    required this.id,
-    required this.name,
-    required this.platform,
-    required this.notificationsEnabled,
-    required this.busNotificationsEnabled,
-    required this.isCurrentDevice,
-  });
-
-  factory NotificationDevice.fromJson(Map<String, dynamic> json) {
-    return NotificationDevice(
-      id: json['deviceId']?.toString() ?? json['id']?.toString() ?? '',
-      name: json['name']?.toString() ?? 'Unknown device',
-      platform: json['platform']?.toString() ?? 'unknown',
-      notificationsEnabled: json['notificationsEnabled'] != false,
-      busNotificationsEnabled: json['busNotificationsEnabled'] != false,
-      isCurrentDevice: json['isCurrentDevice'] == true,
-    );
-  }
-}
+import 'package:runshaw/core/network/api_client.dart';
 
 class CurrentDeviceNotificationPreference {
   final bool notificationsEnabled;
@@ -60,54 +29,59 @@ class CurrentDeviceNotificationPreference {
   }
 }
 
-mixin ApiNotifications on ApiCore {
-  StreamSubscription<String>? _tokenRefreshSubscription;
+class NotificationRepository {
+  NotificationRepository(this._client, {FirebaseMessaging? messaging})
+      : _messaging = messaging;
+  final ApiClient _client;
+  final FirebaseMessaging? _messaging;
 
-  /// Registers this installation and replaces its token when FCM rotates it.
+  StreamSubscription<void>? _registration;
+
+  void dispose() {
+    _registration?.cancel();
+    _registration = null;
+  }
+
   Future<void> registerCurrentDeviceForNotifications() async {
-    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS) || jwt == null) {
+    if (_client.session.jwt == null) return;
+    if (_messaging == null &&
+        (kIsWeb || !(Platform.isAndroid || Platform.isIOS))) {
       return;
     }
 
-    final token = await FirebaseMessaging.instance.getToken();
-    debugLog("FCM token: $token", level: 1);
-    if (token == null || token.isEmpty) return;
-
-    final deviceId = await _deviceId();
-    final response =
-        await apiPut('/api/notifications/devices/$deviceId', body: {
-      'token': token,
-      ...await _deviceDetails(),
-    });
-    if (response.statusCode != 200 &&
-        response.statusCode != 201 &&
-        response.statusCode != 204) {
-      throw humanResponse(response.body);
-    }
-
-    _tokenRefreshSubscription ??=
-        FirebaseMessaging.instance.onTokenRefresh.listen(
-      (newToken) async {
-        if (jwt == null) return;
-        try {
-          final refreshedDeviceId = await _deviceId();
-          await apiPut('/api/notifications/devices/$refreshedDeviceId', body: {
-            'token': newToken,
-            ...await _deviceDetails(),
-          });
-        } catch (_) {
-          // The next launch registers the latest token again.
-        }
+    final messaging = _messaging ?? FirebaseMessaging.instance;
+    // Listen first. register() also replays an already registered installation.
+    _registration ??= messaging.onRegistered.asyncMap(_uploadFid).listen(
+      (_) {},
+      onError: (Object error) {
+        debugPrint('FCM registration failed: ${error.runtimeType}');
       },
     );
+    await messaging.register();
+  }
+
+  Future<void> _uploadFid(String fid) async {
+    if (fid.isEmpty || _client.session.jwt == null) return;
+    final generation = _client.session.generation;
+    final deviceId = await _deviceId();
+    final details = await _deviceDetails();
+    if (generation != _client.session.generation || _registration == null) {
+      return;
+    }
+    final response = await _client.put('/api/notifications/devices/$deviceId',
+        body: {'fid': fid, ...details});
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw humanResponse(response.body);
+    }
   }
 
   Future<CurrentDeviceNotificationPreference>
       getCurrentDeviceNotificationPreference() async {
     final deviceId = await _deviceId();
     final response =
-        await apiGet('/api/notifications/devices/$deviceId/preferences');
+        await _client.get('/api/notifications/devices/$deviceId/preferences');
     if (response.statusCode == 404) {
+      // device has no existing notification preferences, so use defaults.
       return const CurrentDeviceNotificationPreference(
         notificationsEnabled: true,
         busNotificationsEnabled: true,
@@ -121,8 +95,8 @@ mixin ApiNotifications on ApiCore {
 
   Future<void> setCurrentDeviceBusNotifications(bool enabled) async {
     final deviceId = await _deviceId();
-    final response =
-        await apiPut('/api/notifications/devices/$deviceId/preferences', body: {
+    final response = await _client
+        .put('/api/notifications/devices/$deviceId/preferences', body: {
       'busNotificationsEnabled': enabled,
     });
     if (response.statusCode != 200 && response.statusCode != 204) {

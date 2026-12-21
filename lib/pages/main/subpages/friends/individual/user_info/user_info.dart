@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/friend_repository.dart';
 import 'package:runshaw/utils/config.dart';
 import 'package:runshaw/utils/pfp_helper.dart';
 import 'package:runshaw/utils/theme/appbar.dart';
@@ -133,13 +133,16 @@ class _UserInfoPageState extends State<UserInfoPage> {
                 const Spacer(),
                 ListTile(
                   onTap: () async {
-                    final BaseAPI api = context.read<BaseAPI>();
+                    final FriendRepository api =
+                        context.read<FriendRepository>();
                     try {
                       await api.blockUser(widget.id);
+                      if (!context.mounted) return;
                       Navigator.of(context).pop();
                       Navigator.of(context).pop();
                       // Twice to go back to the friends page
                     } catch (e) {
+                      if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(e.toString()),

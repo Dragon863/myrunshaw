@@ -32,7 +32,7 @@ class _SliderViewState extends State<SliderView> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.only(top: 30),
+      padding: const EdgeInsets.only(top: 20),
       decoration: BoxDecoration(
         border: Border(
           right: BorderSide(color: Colors.grey.withValues(alpha: .3)),

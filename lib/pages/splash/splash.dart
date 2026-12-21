@@ -4,10 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
+import 'dart:async';
 import 'package:posthog_flutter/posthog_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/core/auth/session_manager.dart';
+import 'package:runshaw/data/sync/sync_coordinator.dart';
+import 'package:runshaw/data/repositories/notification_repository.dart';
+import 'package:runshaw/pages/main/subpages/home/inapp/updates.dart';
 import 'package:runshaw/utils/config.dart';
 import 'package:runshaw/utils/logging.dart';
 import 'package:runshaw/utils/theme/theme_provider.dart';
@@ -73,118 +76,64 @@ class _SplashPageState extends State<SplashPage> {
     debugLog("Analytics ready", level: 0);
   }
 
-  Future<bool> serverReachable() async {
-    if (kIsWeb) {
-      return true; // web can always reach the server; after all, it's running on it!
-    }
-    setState(() {
-      loadingStageText = "Checking server status...";
-    });
+  Future<void> _navigateToHome() async {
+    final sync = context.read<SyncCoordinator>();
+    final session = context.read<SessionManager>();
+    final notifications = context.read<NotificationRepository>();
     try {
-      final result = await http.get(
-        Uri.parse("${MyRunshawConfig.apiUrl}/health"),
-        headers: {
-          "User-Agent": "Runshaw App",
-          "Accept": "application/json",
-        },
-      );
-      debugLog("Server status: ${result.statusCode}");
-      if (result.statusCode == 200) {
-        return true;
-      }
-      return false;
-    } catch (e) {
-      debugLog("Error checking server status: $e");
-    }
-    return false;
-  }
-
-  Future<bool> hasNetwork(String knownUrl) async {
-    setState(() {
-      loadingStageText = "Checking internet access...";
-    });
-    if (kIsWeb) {
-      return _hasNetworkWeb(knownUrl);
-    } else {
-      return _hasNetworkMobile(knownUrl);
-    }
-  }
-
-  Future<bool> _hasNetworkWeb(String knownUrl) async {
-    return true; // How would we access the site without internet??
-  }
-
-  Future<bool> _hasNetworkMobile(String knownUrl) async {
-    try {
-      final result = await InternetAddress.lookup(knownUrl);
-      return result.isNotEmpty && result[0].rawAddress.isNotEmpty;
-    } on SocketException catch (_) {}
-    return false;
-  }
-
-  Future<bool> isOnBoarded() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    return prefs.getBool("onboarding_complete") ?? false;
-  }
-
-  Future<dynamic> _navigateToHome() async {
-    try {
-      if (!await serverReachable() && !kIsWeb) {
-        if (!await hasNetwork("google.com")) {
-          // If we can't resolve google.com, then we have no internet
-          context.go('/no-network');
-          return;
-        }
-        // If we can resolve google, then we have internet but no server - oh no!
+      await sync.restore();
+      final prefs = await SharedPreferences.getInstance();
+      final onboarded = prefs.getBool('onboarding_complete') ?? false;
+      await NoticeGate.initializeChangelog(prefs);
+      if (!mounted) return;
+      await sync.refreshForStartup();
+      if (!mounted) return;
+      if (session.jwt == null) {
+        context.go('/login');
+      } else if (sync.data == null) {
         context.go('/server-issues');
         return;
-      }
-      debugLog("API init");
-      final api = context.read<BaseAPI>();
-      await api.loadUser();
-      final status = api.status;
-
-      if (status == AccountStatus.authenticated) {
-        debugLog("User is authenticated");
-        // Token registration happens only after a user JWT exists, so devices
-        // are never registered anonymously. Failure must not block app launch.
-        try {
-          await api.registerCurrentDeviceForNotifications();
-        } catch (e) {
-          debugLog('Unable to register FCM device: $e', level: 1);
-        }
-
-        if (!await isOnBoarded()) {
-          _setupAnalytics();
-          context.go('/onboarding');
-          return;
-        }
-
-        setState(() {
-          loadingStageText = "Let's go!";
-        });
-
+      } else if (!onboarded) {
+        await precacheImage(const AssetImage('assets/img/wave.png'), context);
+        if (!mounted) return;
+        context.go('/onboarding');
+      } else {
         context.go('/home', extra: {
           'nextRoute': widget.nextRoute,
           'notificationDestination': widget.notificationDestination,
         });
+      }
+      unawaited(_startServices(session, notifications));
+    } catch (e) {
+      if (mounted) context.go('/server-issues');
+    }
+  }
 
-        _setupAnalytics().then((_) async {
-          await Posthog().capture(
-            eventName: 'app_opened',
-          );
+  Future<void> _startServices(
+      SessionManager session, NotificationRepository notifications) async {
+    if (session.user != null) {
+      unawaited(notifications
+          .registerCurrentDeviceForNotifications()
+          .catchError((Object e) {
+        debugLog('Could not register device: $e');
+      }));
+    }
+    try {
+      await _setupAnalytics();
+      final user = session.user;
+      if (user != null && !kIsWeb && !Platform.isLinux) {
+        await Posthog().identify(userId: user.id, userProperties: {
+          'name': user.name,
+          'email': user.email,
+          'student_id': user.id,
+        }, userPropertiesSetOnce: {
+          'date_of_first_log_in': DateTime.now().toIso8601String()
         });
-      } else {
-        _setupAnalytics();
-        context.go('/login');
+        await Posthog().reloadFeatureFlags();
+        await Posthog().capture(eventName: 'app_opened');
       }
-    } catch (e, stackTrace) {
-      debugLog("Fatal error during initialization: $e", level: 3);
-      debugLog("Stack trace: $stackTrace", level: 3);
-
-      if (mounted) {
-        context.go('/server-issues');
-      }
+    } catch (e) {
+      debugLog('Could not initialise analytics: $e');
     }
   }
 
@@ -213,7 +162,7 @@ class _SplashPageState extends State<SplashPage> {
                     foregroundColor: Colors.red,
                   ),
             SizedBox.square(
-              dimension: 56,
+              dimension: 64,
               child: LoadingIndicator(
                 color: context.read<ThemeProvider>().isLightMode
                     ? Colors.white

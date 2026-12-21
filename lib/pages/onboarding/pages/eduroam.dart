@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:runshaw/pages/onboarding/onboarding.dart';
-import 'package:runshaw/utils/api.dart';
+import 'package:runshaw/data/repositories/profile_repository.dart';
 import 'package:runshaw/utils/wifi/wifi_profile_service.dart';
 
 class OnBoardingEduroamStage extends StatefulWidget
@@ -98,8 +98,8 @@ class _OnBoardingEduroamStageState extends State<OnBoardingEduroamStage> {
             backgroundColor: Theme.of(context).colorScheme.primary,
             foregroundColor: Theme.of(context).colorScheme.onPrimary,
             onPressed: () async {
-              final BaseAPI api = context.read<BaseAPI>();
-              final String? email = await api.currentUser?.email;
+              final ProfileRepository api = context.read<ProfileRepository>();
+              final String? email = api.currentUser?.email;
               if (email == null) {
                 // should be impossible, but just in case
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -115,7 +115,7 @@ class _OnBoardingEduroamStageState extends State<OnBoardingEduroamStage> {
                   await WifiProfileService()
                       .configure(username: email, password: pw);
                 } on WifiProfileException catch (e) {
-                  if (!e.cancelled) {
+                  if (!e.cancelled && context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(

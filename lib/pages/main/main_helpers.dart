@@ -11,7 +11,7 @@ enum AppDestination {
   home(
     baseTitle: 'Home',
     inactiveIcon: Icons.home_outlined,
-    activeIcon: Icons.home,
+    activeIcon: Icons.home_rounded,
   ),
   buses(
     baseTitle: 'Buses',

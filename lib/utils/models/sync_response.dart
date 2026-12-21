@@ -1,3 +1,4 @@
+import 'api_responses.dart';
 import 'dart:convert';
 
 import 'package:runshaw/utils/models/current_user.dart';
@@ -5,7 +6,7 @@ import 'package:runshaw/utils/models/event.dart';
 
 /// typed representation of the `/api/sync` response
 class SyncResponse {
-  const SyncResponse({
+  SyncResponse({
     required this.me,
     required this.friends,
     required this.pendingRequests,
@@ -16,47 +17,58 @@ class SyncResponse {
   final CurrentUser me;
   final List<SyncFriend> friends;
   final List<SyncFriendRequest> pendingRequests;
-  final Map<String, String> subscribedBusStatuses;
+  final Map<String, String?> subscribedBusStatuses;
   final Map<String, TimetableDocument> timetables;
 
+  late final Map<String, int> profileVersions = Map.unmodifiable({
+    me.id: me.profilePicVersion,
+    for (final f in friends) f.studentId: f.profilePicVersion,
+  });
+
+  SyncResponse without({String? friendId, int? requestId}) => SyncResponse(
+        me: me,
+        friends:
+            List.unmodifiable(friends.where((f) => f.studentId != friendId)),
+        pendingRequests: List.unmodifiable(pendingRequests
+            .where((r) => r.requestId != requestId && r.senderId != friendId)),
+        subscribedBusStatuses: subscribedBusStatuses,
+        timetables: Map.unmodifiable({...timetables}..remove(friendId)),
+      );
+
   factory SyncResponse.fromJson(Map<String, dynamic> json) {
-    if (json['me'] is! Map) {
-      throw const FormatException('Sync response is missing the user');
+    if (json['me'] is! Map ||
+        json['friends'] is! List ||
+        json['pendingRequests'] is! List ||
+        json['subscribedBusStatuses'] is! List ||
+        json['timetables'] is! Map) {
+      throw const FormatException('Incomplete account sync');
     }
-    final meJson = _asJsonMap(json['me']);
-    final friendsJson = json['friends'];
-    final pendingRequestsJson = json['pendingRequests'];
-    final subscribedBusesJson = json['subscribedBusStatuses'];
-    final timetablesJson = _asJsonMap(json['timetables']);
+
+    final me = CurrentUser.fromJson(_asJsonMap(json['me']));
+    final friends = List<SyncFriend>.unmodifiable(
+      (json['friends'] as List).map((f) => SyncFriend.fromJson(_asJsonMap(f))),
+    );
+    final allowed = {me.id, for (final friend in friends) friend.studentId};
+    final tables = _asJsonMap(json['timetables']);
 
     return SyncResponse(
-      me: CurrentUser.fromJson(meJson),
-      friends: friendsJson is List
-          ? friendsJson
-              .whereType<Map>()
-              .map((friend) => SyncFriend.fromJson(_asJsonMap(friend)))
-              .toList(growable: false)
-          : const [],
-      pendingRequests: pendingRequestsJson is List
-          ? pendingRequestsJson
-              .whereType<Map>()
-              .map((request) => SyncFriendRequest.fromJson(_asJsonMap(request)))
-              .toList(growable: false)
-          : const [],
-      subscribedBusStatuses: subscribedBusesJson is List
-          ? Map.fromEntries(subscribedBusesJson.whereType<Map>().map((entry) {
-              final jsonEntry = _asJsonMap(entry);
-              return MapEntry(
-                (jsonEntry['key'] ?? jsonEntry['Key'])?.toString() ?? '',
-                (jsonEntry['value'] ?? jsonEntry['Value'])?.toString() ?? '',
-              );
-            }))
-          : const {},
-      timetables: timetablesJson.map(
-        (userId, value) => MapEntry(
-          userId,
-          TimetableDocument.fromJsonValue(value),
+      me: me,
+      friends: friends,
+      pendingRequests: List.unmodifiable(
+        (json['pendingRequests'] as List).map(
+          (r) => SyncFriendRequest.fromJson(_asJsonMap(r)),
         ),
+      ),
+      subscribedBusStatuses: Map.unmodifiable({
+        for (final entry in json['subscribedBusStatuses'] as List)
+          entry['key'] as String: BusArrival.parseBay(entry['value']),
+      }),
+      timetables: Map.unmodifiable(
+        {
+          for (final id in allowed)
+            if (tables.containsKey(id))
+              id: TimetableDocument.fromJsonValue(tables[id]),
+        },
       ),
     );
   }
@@ -127,11 +139,10 @@ class TimetableDocument {
       try {
         events.add(Event.fromTimetableJson(_asJsonMap(item)));
       } on FormatException {
-        // Ignore malformed rows as the previous parser did by failing to
-        // construct a usable timetable response.
+        // when a row is malformed, we ignore it
       }
     }
-    return TimetableDocument(events: events);
+    return TimetableDocument(events: List.unmodifiable(events));
   }
 }
 

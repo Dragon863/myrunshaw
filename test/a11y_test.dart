@@ -18,7 +18,6 @@ void main() {
                 number: '760',
                 bay: 'A1',
                 bayColor: Colors.red,
-                status: BusStatus.arrived,
                 arrivedTimeAgo: '5m ago',
               ),
               onTap: () {},
