@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:runshaw/core/auth/session_manager.dart';
 import 'package:runshaw/data/sync/sync_coordinator.dart';
 import 'package:runshaw/data/repositories/notification_repository.dart';
+import 'package:runshaw/pages/main/subpages/home/inapp/updates.dart';
 import 'package:runshaw/utils/config.dart';
 import 'package:runshaw/utils/logging.dart';
 import 'package:runshaw/utils/theme/theme_provider.dart';
@@ -75,18 +76,15 @@ class _SplashPageState extends State<SplashPage> {
     debugLog("Analytics ready", level: 0);
   }
 
-  Future<bool> isOnBoarded() async {
-    final SharedPreferences prefs = await SharedPreferences.getInstance();
-    return prefs.getBool("onboarding_complete") ?? false;
-  }
-
   Future<void> _navigateToHome() async {
     final sync = context.read<SyncCoordinator>();
     final session = context.read<SessionManager>();
     final notifications = context.read<NotificationRepository>();
     try {
       await sync.restore();
-      final onboarded = await isOnBoarded();
+      final prefs = await SharedPreferences.getInstance();
+      final onboarded = prefs.getBool('onboarding_complete') ?? false;
+      await NoticeGate.initializeChangelog(prefs);
       if (!mounted) return;
       await sync.refreshForStartup();
       if (!mounted) return;

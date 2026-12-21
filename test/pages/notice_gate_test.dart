@@ -97,7 +97,7 @@ void main() {
     await tester.tap(find.text('Maybe later'));
     await tester.pumpAndSettle();
     expect(find.text('Notes'), findsOneWidget);
-    await tester.tap(find.text('Dismiss'));
+    await tester.tap(find.text('Got it!'));
     await tester.pumpAndSettle();
     notices.response =
         NoticeResponse([], true, null, notices.response.changelog);
@@ -127,7 +127,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(notices.requests, 2);
     expect(find.text('From server'), findsOneWidget);
-    await tester.tap(find.text('Dismiss'));
+    await tester.tap(find.text('Got it!'));
     await tester.pumpAndSettle();
     expect(prefs.getString('lastSeenVersion'), '2.10.0');
     notices.response = const NoticeResponse([], true, null, null);

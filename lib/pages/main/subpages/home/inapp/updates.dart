@@ -13,9 +13,25 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'inapp.dart';
 import 'update_sheet.dart';
 
+const _lastSeen = 'lastSeenVersion';
+
 class NoticeGate extends StatefulWidget {
   const NoticeGate({required this.child, super.key});
   final Widget child;
+
+  static Future<void> initializeChangelog(SharedPreferences prefs) async {
+    if (prefs.containsKey(_lastSeen)) return;
+    // 2.4.2 was the last release without version tracking. Check before
+    // onboarding so fresh installs start at their actual installed version.
+    final onboarded = prefs.getBool('onboarding_complete') ?? false;
+    try {
+      final baseline =
+          onboarded ? '2.4.2' : (await PackageInfo.fromPlatform()).version;
+      await prefs.setString(_lastSeen, baseline);
+    } catch (error) {
+      debugPrint('Could not initialize changelog: $error');
+    }
+  }
 
   static Future<void> simulateUpdate(BuildContext context) async {
     if (!kDebugMode) return;
@@ -28,7 +44,6 @@ class NoticeGate extends StatefulWidget {
 }
 
 class _NoticeGateState extends State<NoticeGate> {
-  static const _lastSeen = 'lastSeenVersion';
   static const _required = 'criticalUpdate';
   late final SharedPreferences _prefs;
   late final String _version;

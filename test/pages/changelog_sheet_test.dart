@@ -29,7 +29,7 @@ void main() {
         find.byType(ChangelogSheet), matchesGoldenFile('sheet_preview.png'));
   });
 
-  testWidgets('long notes scroll while Dismiss stays visible', (tester) async {
+  testWidgets('long notes scroll while the button stays visible', (tester) async {
     await tester.pumpWidget(MaterialApp(
         home: Center(
             child: SizedBox(
@@ -40,7 +40,7 @@ void main() {
                         textScaler: TextScaler.linear(1.8)),
                     child: ChangelogSheet(Changelog('2.5.0', 'New features',
                         'Long release notes. ' * 80)))))));
-    final button = find.text('Dismiss');
+    final button = find.text('Got it!');
     expect(button.hitTestable(), findsOneWidget);
     final position = tester.getCenter(button);
     await tester.drag(
