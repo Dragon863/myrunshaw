@@ -1,6 +1,6 @@
 import 'subpages/home/inapp/updates.dart';
 import 'package:go_router/go_router.dart';
-import 'package:timeago/timeago.dart' as timeago;
+import 'offline_banner.dart';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -34,7 +34,6 @@ class _MainPageState extends State<MainPage> {
   late final AppLifecycleListener _lifecycle;
   bool showNotifs = true;
   bool isDraggable = false;
-  bool _isDraggingBanner = false;
   bool _bannerDismissed = false;
 
   @override
@@ -98,9 +97,10 @@ class _MainPageState extends State<MainPage> {
     });
   }
 
-  String formatSaved(DateTime saved) {
-    final raw = timeago.format(saved.toLocal(), locale: 'en_short');
-    return raw == 'now' ? 'Last updated just now' : 'Last updated $raw ago';
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!context.watch<SyncCoordinator>().stale) _bannerDismissed = false;
   }
 
   @override
@@ -143,49 +143,10 @@ class _MainPageState extends State<MainPage> {
           bottom: false,
           child: Column(children: [
             if (sync.stale && sync.savedAt != null && !_bannerDismissed)
-              Dismissible(
-                key: const Key('stale_data'),
-                onDismissed: (direction) {
-                  sync.refresh();
-                  setState(() {
-                    _bannerDismissed = true;
-                    _isDraggingBanner = false;
-                  });
-                },
-                onUpdate: (details) {
-                  final dragging = details.progress > 0;
-                  if (dragging != _isDraggingBanner) {
-                    setState(() => _isDraggingBanner = dragging);
-                  }
-                },
-                child: Material(
-                  color: Colors.white24,
-                  borderRadius:
-                      BorderRadius.circular(_isDraggingBanner ? 12 : 0),
-                  child: Row(
-                    children: [
-                      const SizedBox(width: 12),
-                      Icon(Icons.cloud_off, color: Colors.white, size: 18),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          formatSaved(sync.savedAt!),
-                          style: TextStyle(
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: sync.refresh,
-                        child: const Text(
-                          'Retry',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                  ),
-                ),
+              OfflineBanner(
+                savedAt: sync.savedAt!,
+                onRetry: sync.refresh,
+                onDismiss: () => setState(() => _bannerDismissed = true),
               ),
             Expanded(
                 child: Stack(
